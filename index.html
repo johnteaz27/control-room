@@ -112,6 +112,12 @@ ul.act .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:
 .btn{font:inherit;font-size:14px;font-weight:500;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 .btn.p{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 .ask form{display:flex;gap:8px}
+.amend{margin-top:10px}
+.amend form{display:flex;gap:8px}
+.amend input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.amend .mic{padding:10px 12px}
+.amend .mic.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.amend .hint{margin:8px 0 0}
 .ask input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 .ask .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .ask .quick button{font:inherit;font-size:12.5px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);cursor:pointer}
@@ -442,7 +448,44 @@ function sendBtn(text) {
 function wUrgent(n, plain) {
   return h("section", { class: "card" + (plain ? "" : " urgent") }, plain ? null : h("span", { class: "tag" }, "Ready for your press"), h("h4", { style: plain ? "margin:0 0 8px;font-size:15px" : "" }, n.result ? first(n.result) : cut(n.step.title, 80)),
     n.message ? h("div", { class: "msg" }, n.message) : null,
-    h("div", { class: "btns" }, n.message ? sendBtn(n.message) : null, h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details")));
+    h("div", { class: "btns" }, n.message ? sendBtn(n.message) : null,
+      n.message && sampler ? h("button", { class: "btn", type: "button", "aria-expanded": String(amendOpen === n.step.id), onclick: () => { amendOpen = amendOpen === n.step.id ? null : n.step.id; amendNote = ""; render(); } }, "Change") : null,
+      h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details")),
+    amendBox(n));
+}
+// ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
+let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null;
+function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
+async function amend(n, what) {
+  if (amendBusy || !sampler || !what.trim()) return; amendBusy = true; amendNote = "Rewriting…"; render();
+  const prompt = "Rewrite the MESSAGE below the way its author asks in CHANGE. Reply with the new message text only, ready to send: no comment, no quotation marks around it, no subject line. Keep every fact the author does not ask to change and invent none. CHANGE may come from speech recognition, so read past small transcription errors.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nMESSAGE:\n" + n.message + "\n\nCHANGE:\n" + what.trim();
+  try {
+    const r = await sampler(prompt, { cache: false }), text = (r.text || "").trim();
+    if (!text) throw new Error("empty");
+    amendPrev = { id: n.step.id, text: n.message };
+    const saved = await setDraft(n.step, text).catch(() => false);
+    amendNote = saved === false ? "Rewritten here, but it could not be saved. Send it now or it will be lost on reload." : "Rewritten. Read it, then press Send.";
+  } catch (e) { amendNote = e && e.code === "rate_limited" ? "Too many requests. Try again in a minute." : "I could not rewrite it just now. Try again."; }
+  amendBusy = false; render();
+}
+function amendBox(n) {
+  if (amendOpen !== n.step.id || !n.message || !sampler) return null;
+  const input = h("input", { type: "text", placeholder: "Say or type what to change", "aria-label": "What to change in this message", autocomplete: "off" });
+  const form = h("form", {}, input); form.onsubmit = e => { e.preventDefault(); amend(n, input.value); };
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) { let rec = null;
+    const mic = h("button", { class: "btn mic", type: "button", "aria-label": "Speak the change" }, "Speak");
+    mic.onclick = () => { if (rec) { rec.stop(); return; }
+      try { rec = new SR(); rec.interimResults = true; rec.continuous = false;
+        rec.onresult = ev => { input.value = Array.from(ev.results).map(x => x[0].transcript).join(" "); };
+        rec.onerror = () => { mic.textContent = "Speak"; mic.classList.remove("on"); rec = null; input.placeholder = "The microphone did not start. Type it, or use the keyboard microphone."; };
+        rec.onend = () => { mic.textContent = "Speak"; mic.classList.remove("on"); rec = null; if (input.value.trim()) amend(n, input.value); };
+        rec.start(); mic.textContent = "Listening, tap to stop"; mic.classList.add("on");
+      } catch (e) { rec = null; input.placeholder = "Type it, or use the keyboard microphone."; } };
+    form.append(mic); }
+  form.append(h("button", { class: "btn p", type: "submit" }, "Rewrite"));
+  const undo = amendPrev && amendPrev.id === n.step.id ? h("button", { class: "more", type: "button", onclick: async () => { const t = amendPrev.text; amendPrev = null; amendNote = "Back to the earlier text."; await setDraft(n.step, t).catch(() => {}); render(); } }, "Undo") : null;
+  return h("div", { class: "amend" }, form, amendNote || undo ? h("p", { class: "hint", "aria-live": "polite" }, amendNote, undo ? " " : null, undo) : null);
 }
 function wNeeds(list) { return card("Needs you", listOr(list.slice(0, 3).map(n => actRow(n.result ? first(n.result) : cut(n.step.title, 70), "", n.step.due ? short(n.step.due) : "", n.step.due && n.step.due < today, () => go("todos", n.step.id))), "Nothing is blocked on you.")); }
 function wNextMeeting() { const m = upcoming()[0];

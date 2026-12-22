@@ -52,3 +52,18 @@ async function loadCRM() {
 }
 window.loadCRM = loadCRM;
 window.signOut = () => { localStorage.removeItem(KEY); location.reload(); };
+
+// Ask: the page looks for claude.use("sample"). Outside Claude, answer through the private function.
+window.claude = window.claude || { use: async name => name !== "sample" ? null : async prompt => {
+  const s = await session();
+  const r = await fetch(SB.url + "/functions/v1/ask", { method: "POST",
+    headers: { apikey: SB.key, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.text) return { text: d.text };
+  if (d.error === "no_key" || d.error === "bad_key") return { text: "Ask is not switched on yet. The model key is missing or not accepted." };
+  throw Object.assign(new Error(d.error || "failed"), { code: r.status === 429 ? "rate_limited" : d.error });
+} };
+
+// Keep a rewritten draft: one guarded function, owner only (app_set_draft in crm-db/app.sql).
+window.saveDraft = async (id, text) => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_set_draft", { p_step: id, p_text: text }, s.access_token); if (!r.ok) throw new Error("save"); return r.json(); };
