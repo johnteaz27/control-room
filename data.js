@@ -67,3 +67,14 @@ window.claude = window.claude || { use: async name => name !== "sample" ? null :
 
 // Keep a rewritten draft: one guarded function, owner only (app_set_draft in crm-db/app.sql).
 window.saveDraft = async (id, text) => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_set_draft", { p_step: id, p_text: text }, s.access_token); if (!r.ok) throw new Error("save"); return r.json(); };
+
+// The real Claude window: a message starts a Claude session; the reply comes back through the CRM.
+window.talk = {
+  send: async (step, text) => { const s = await session();
+    const r = await fetch(SB.url + "/functions/v1/ask", { method: "POST", headers: { apikey: SB.key, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ job: { kind: "talk", step }, text }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || "failed"), { code: d.error });
+    return d; },
+  list: async step => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_chat_list", { p_step: step }, s.access_token); if (!r.ok) throw new Error("list"); return r.json(); },
+  event: async (step, text) => { const s = await session(); return sbFetch("/rest/v1/rpc/app_chat_send", { p_step: step, p_text: text, p_role: "event" }, s.access_token); },
+};

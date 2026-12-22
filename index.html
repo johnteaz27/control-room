@@ -206,8 +206,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=5308813ccb"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="5308813ccb"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=baa414071d"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="baa414071d"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -438,18 +438,20 @@ function needsYou() {
   }
   return out.sort((x, y) => (y.push - x.push) || (x.step.due || "9").localeCompare(y.step.due || "9"));
 }
-function sendBtn(text) {
+function sendBtn(text, step) {
   const b = h("button", { class: "btn p", type: "button" }, "Send");
+  // What he does with a draft is part of the record the agents learn from.
+  const note = t => { if (step && window.talk) window.talk.event(step.id, t).catch(() => {}); };
   b.onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Sent from your app"; return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; }, () => { b.textContent = "Select the text above to copy"; });
+    if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Sent from your app"; note("He pressed Send and shared this version from his phone: accepted."); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; note("He pressed Send and copied this version to send it: accepted."); }, () => { b.textContent = "Select the text above to copy"; });
   };
   return b;
 }
 function wUrgent(n, plain) {
   return h("section", { class: "card" + (plain ? "" : " urgent") }, plain ? null : h("span", { class: "tag" }, "Ready for your press"), h("h4", { style: plain ? "margin:0 0 8px;font-size:15px" : "" }, n.result ? first(n.result) : cut(n.step.title, 80)),
     n.message ? h("div", { class: "msg" }, n.message) : null,
-    h("div", { class: "btns" }, n.message ? sendBtn(n.message) : null,
+    h("div", { class: "btns" }, n.message ? sendBtn(n.message, n.step) : null,
       n.message && sampler ? h("button", { class: "btn", type: "button", "aria-expanded": String(amendOpen === n.step.id), onclick: () => { amendOpen = amendOpen === n.step.id ? null : n.step.id; amendNote = ""; render(); } }, "Change") : null,
       h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details"),
       talkLink()),
@@ -457,11 +459,40 @@ function wUrgent(n, plain) {
 }
 // Opens the owner's Claude project chat, where Claude has the mailbox and the full context. The address comes from the data, not the code.
 function talkLink() { const u = D.settings && D.settings.claude_url; return u && window.saveDraft ? h("a", { class: "btn", href: u, target: "_blank", rel: "noopener" }, "Talk to Claude") : null; }
+// ---- the real Claude window (app only). A message starts a Claude session with the mailbox and the repository;
+// the reply comes back through the CRM. Each message is read with everything said before about the same draft.
+let talkOff = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function talkTo(stepId, text, tick) {
+  const sent = await window.talk.send(stepId, text), t0 = Date.now();
+  for (;;) {
+    await sleep(4000);
+    const rows = await window.talk.list(stepId).catch(() => null), secs = Math.round((Date.now() - t0) / 1000);
+    const rep = rows && rows.find(x => x.role === "claude" && x.id > sent.id); if (rep) return rep;
+    const mine = rows && rows.find(x => x.id === sent.id); if (mine && mine.status === "failed") throw Object.assign(new Error("failed"), { code: "failed" });
+    if (secs > 600) throw Object.assign(new Error("slow"), { code: "slow" });
+    tick && tick(secs, mine && mine.status === "working");
+  }
+}
+const talkWait = (secs, working) => (working ? "Claude is working on it" : "Claude is starting") + ". " + (secs < 60 ? secs + " s" : Math.floor(secs / 60) + " min " + (secs % 60) + " s") + ". You can leave this open.";
+const talkError = e => e && e.code === "rate_limited" ? "Too many messages this hour. Try again later, or use Talk to Claude." : e && e.code === "slow" ? "No answer after 10 minutes. Reload later to see it, or use Talk to Claude." : "Claude could not be reached. Try again, or use Talk to Claude.";
 // ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
 let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null, amendAsk = null;
 function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
 async function amend(n, what) {
   if (amendBusy || !sampler || !what.trim()) return; amendBusy = true;
+  if (window.talk && !talkOff) {
+    amendNote = "Sent to Claude…"; render();
+    try {
+      const rep = await talkTo(n.step.id, what.trim(), (secs, w) => { const el = document.querySelector(".amend .hint"); if (el) el.textContent = talkWait(secs, w); });
+      if (rep.draft) { amendPrev = { id: n.step.id, text: n.message }; const m = (n.step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) n.step.draft = m[0] + rep.draft; }
+      amendNote = "Claude: " + rep.body + (rep.draft ? " Read it, then press Send, or tell me what to change." : "");
+      amendBusy = false; render(); return;
+    } catch (e) {
+      if (e && e.code === "no_window") talkOff = true;
+      else { amendNote = talkError(e); amendBusy = false; render(); return; }
+    }
+  }
   // If the agent asked a question last time, this is the answer: send both, so it has the whole exchange.
   const said = amendAsk && amendAsk.id === n.step.id ? amendAsk.said + "\nThe agent asked: " + amendAsk.question + "\nThe author answered: " + what.trim() : what.trim(); amendNote = "The communications agent is rewriting, then the gate checks it. About half a minute…"; render();
   const who = P[n.step.person], notes = who ? (D.pnotes || []).filter(x => x.person === who.id).slice(0, 8).map(x => x.on + " " + cut(x.body || "", 240)) : [];
@@ -485,7 +516,7 @@ function trailLine(t) { if (!t || !t.length) return "Rewritten.";
   return "Rewritten by the " + w + " agent" + (g ? g.verdict === "REDO" ? ", sent back once by the gate and redone." : " and passed by the gate." : "."); }
 function amendBox(n) {
   if (amendOpen !== n.step.id || !n.message || !sampler) return null;
-  const input = h("input", { type: "text", placeholder: "Say or type what to change", "aria-label": "What to change in this message", autocomplete: "off" });
+  const input = h("input", { type: "text", placeholder: window.talk && !talkOff ? "Tell Claude what to change" : "Say or type what to change", "aria-label": "What to change in this message", autocomplete: "off" });
   const form = h("form", {}, input); form.onsubmit = e => { e.preventDefault(); amend(n, input.value); };
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SR) { let rec = null, on = false, kept = "";
@@ -501,8 +532,8 @@ function amendBox(n) {
     mic.onclick = () => { if (on) { off(); try { rec.stop(); } catch (e) {} return; }
       try { kept = input.value; on = true; start(); mic.textContent = "Listening. Tap when done"; mic.classList.add("on"); } catch (e) { off("Type it, or use the keyboard microphone."); } };
     form.append(mic); }
-  form.append(h("button", { class: "btn p", type: "submit" }, "Rewrite"));
-  const undo = amendPrev && amendPrev.id === n.step.id ? h("button", { class: "more", type: "button", onclick: async () => { const t = amendPrev.text; amendPrev = null; amendNote = "Back to the earlier text."; await setDraft(n.step, t).catch(() => {}); render(); } }, "Undo") : null;
+  form.append(h("button", { class: "btn p", type: "submit" }, window.talk && !talkOff ? "Tell Claude" : "Rewrite"));
+  const undo = amendPrev && amendPrev.id === n.step.id ? h("button", { class: "more", type: "button", onclick: async () => { const t = amendPrev.text; amendPrev = null; amendNote = "Back to the earlier text."; await setDraft(n.step, t).catch(() => {}); if (window.talk) window.talk.event(n.step.id, "He pressed Undo: the last version was refused and the earlier text restored.").catch(() => {}); render(); } }, "Undo") : null;
   return h("div", { class: "amend" }, form, amendNote || undo ? h("p", { class: "hint", "aria-live": "polite" }, amendNote, undo ? " " : null, undo) : null);
 }
 function wNeeds(list) { return card("Needs you", listOr(list.slice(0, 3).map(n => actRow(n.result ? first(n.result) : cut(n.step.title, 70), "", n.step.due ? short(n.step.due) : "", n.step.due && n.step.due < today, () => go("todos", n.step.id))), "Nothing is blocked on you.")); }
@@ -542,6 +573,10 @@ function context() {
 async function ask(qn) {
   if (asking || !sampler || !qn.trim()) return; asking = true; answerText = "Thinking…"; paintAnswer();
   const prompt = "You are the chief of staff for " + ((D.settings && D.settings.owner_name) || "the owner of this dashboard") + ". You know their whole picture from the DATA and you think for them, the way a sharp colleague would in conversation. Answer the QUESTION directly and with judgment: lead with the answer, then the reasons that matter, naming people, dates and the specific thing to do. Connect things across the data when it helps (a to-do that belongs to a meeting, a person owed a reply who also matters for a decision). Give a recommendation when one is called for and say why. If the data does not hold something, say what is missing in one line and still give your best view from what is there. Length follows the question: a few lines for a simple one, a short structured answer for a broad one. Plain text only, no markdown symbols; use short lines starting with a dash for lists. No em dashes. Dates like 23 Dec. The email dates in DATA come from email only, so calls and chat apps are not in them. Today is " + today + ".\n\nQUESTION: " + qn + "\n\nDATA:\n" + JSON.stringify(context());
+  if (window.talk && !talkOff) {
+    try { const rep = await talkTo(null, qn.trim(), (secs, w) => { answerText = talkWait(secs, w); paintAnswer(); }); answerText = rep.body; asking = false; paintAnswer(); return; }
+    catch (e) { if (e && e.code === "no_window") talkOff = true; else { answerText = talkError(e); asking = false; paintAnswer(); return; } }
+  }
   window.askJob = { kind: "ask" };
   try { const r = await sampler(prompt, { cache: false, onText: ({ text }) => { answerText = text; paintAnswer(); } }); answerText = r.text; }
   catch (e) { answerText = e && e.code === "rate_limited" ? "Too many questions in a short time. Try again in a minute." : "I could not answer just now. Ask again, or ask in the project chat."; }
