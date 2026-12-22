@@ -206,8 +206,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=baa414071d"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="baa414071d"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=43b78b4424"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="43b78b4424"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -458,7 +458,7 @@ function wUrgent(n, plain) {
     amendBox(n));
 }
 // Opens the owner's Claude project chat, where Claude has the mailbox and the full context. The address comes from the data, not the code.
-function talkLink() { const u = D.settings && D.settings.claude_url; return u && window.saveDraft ? h("a", { class: "btn", href: u, target: "_blank", rel: "noopener" }, "Talk to Claude") : null; }
+function talkLink() { const u = D.settings && D.settings.claude_url; return u && window.saveDraft && (!window.talk || talkOff) ? h("a", { class: "btn", href: u, target: "_blank", rel: "noopener" }, "Open Claude chat") : null; }
 // ---- the real Claude window (app only). A message starts a Claude session with the mailbox and the repository;
 // the reply comes back through the CRM. Each message is read with everything said before about the same draft.
 let talkOff = false;
@@ -475,7 +475,7 @@ async function talkTo(stepId, text, tick) {
   }
 }
 const talkWait = (secs, working) => (working ? "Claude is working on it" : "Claude is starting") + ". " + (secs < 60 ? secs + " s" : Math.floor(secs / 60) + " min " + (secs % 60) + " s") + ". You can leave this open.";
-const talkError = e => e && e.code === "rate_limited" ? "Too many messages this hour. Try again later, or use Talk to Claude." : e && e.code === "slow" ? "No answer after 10 minutes. Reload later to see it, or use Talk to Claude." : "Claude could not be reached. Try again, or use Talk to Claude.";
+const talkError = e => e && e.code === "rate_limited" ? "Too many messages this hour. Try again later." : e && e.code === "slow" ? "No answer after 10 minutes. Reload later to see it." : "Claude could not be reached. Try again.";
 // ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
 let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null, amendAsk = null;
 function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
