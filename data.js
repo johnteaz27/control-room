@@ -33,7 +33,9 @@ function signIn() {
       if (!el.querySelector("form").reportValidity()) return;
       msg("Creating your login…");
       const r = await sbFetch("/auth/v1/signup", { email: val("#si-email"), password: el.querySelector("#si-pass").value });
-      msg(r.ok ? "Done. Open the confirmation email, press the link, then tell Claude so your login is let in. After that, sign in here." : "The login could not be created. Tell Claude what you see.");
+      if (r.ok) { msg("Done. Open the confirmation email, press the link, then sign in here."); return; }
+      const why = await r.json().catch(() => ({})), code = why.error_code || why.code || "";
+      msg(/exists|registered/.test(code + (why.msg || "")) ? "This login already exists. Press Sign in." : code === "signup_disabled" ? "New logins are closed. If you already have one, press Sign in." : r.status === 429 ? "Too many tries. Wait a few minutes, then press Sign in." : "The login could not be created (" + (code || r.status) + ").");
     };
   });
 }
