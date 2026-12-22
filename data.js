@@ -1,0 +1,52 @@
+// How the Control room gets its data outside Claude: the owner signs in, and one guarded
+// function (app_snapshot, see crm-db/app.sql) returns the picture. The key below is the
+// project's publishable key. It is public by design; the login and the database rules are the lock.
+const SB = { url: "https://htfgjeavxversdbnhykw.supabase.co", key: "sb_publishable_ouPdb_sMYt73x7Dfk2_m7w_azash2hg" };
+const KEY = "control-room-session";
+const sbFetch = (path, body, token) => fetch(SB.url + path, { method: "POST", headers: { "Content-Type": "application/json", apikey: SB.key, Authorization: "Bearer " + (token || SB.key) }, body: JSON.stringify(body || {}) });
+const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
+const keep = s => localStorage.setItem(KEY, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + (s.expires_in - 60) * 1000 }));
+async function session() {
+  let s = saved();
+  if (s && s.expires_at > Date.now()) return s;
+  if (s && s.refresh_token) {
+    const r = await sbFetch("/auth/v1/token?grant_type=refresh_token", { refresh_token: s.refresh_token });
+    if (r.ok) { keep(await r.json()); return saved(); }
+  }
+  localStorage.removeItem(KEY);
+  return signIn();
+}
+function signIn() {
+  return new Promise(resolve => {
+    const el = document.createElement("div");
+    el.id = "signin";
+    el.innerHTML = '<form><h2>Control room</h2><p id="si-msg">Sign in to see your day.</p><label>Email<input id="si-email" type="email" autocomplete="username" required></label><label>Password<input id="si-pass" type="password" autocomplete="current-password" required minlength="10"></label><button type="submit">Sign in</button><button type="button" id="si-new">First time here? Create your login</button></form>';
+    document.body.appendChild(el);
+    const msg = t => { el.querySelector("#si-msg").textContent = t; }, val = id => el.querySelector(id).value.trim();
+    el.querySelector("form").onsubmit = async e => {
+      e.preventDefault(); msg("Signing in…");
+      const r = await sbFetch("/auth/v1/token?grant_type=password", { email: val("#si-email"), password: el.querySelector("#si-pass").value });
+      if (!r.ok) { msg("That did not work. Check the email and password. If you just created the login, open the confirmation email first."); return; }
+      keep(await r.json()); el.remove(); resolve(saved());
+    };
+    el.querySelector("#si-new").onclick = async () => {
+      if (!el.querySelector("form").reportValidity()) return;
+      msg("Creating your login…");
+      const r = await sbFetch("/auth/v1/signup", { email: val("#si-email"), password: el.querySelector("#si-pass").value });
+      msg(r.ok ? "Done. Open the confirmation email, press the link, then tell Claude so your login is let in. After that, sign in here." : "The login could not be created. Tell Claude what you see.");
+    };
+  });
+}
+async function loadCRM() {
+  try { const r = await fetch("data.json"); if (r.ok) return await r.json(); } catch (e) {}
+  for (let i = 0; i < 2; i++) {
+    const s = await session(), r = await sbFetch("/rest/v1/rpc/app_snapshot", {}, s.access_token);
+    if (r.ok) return await r.json();
+    if (r.status === 401) { localStorage.removeItem(KEY); continue; }
+    if (r.status === 403 || r.status === 404) throw new Error("This login is not let in yet. Tell Claude.");
+    throw new Error("The data did not load.");
+  }
+  throw new Error("Sign in again.");
+}
+window.loadCRM = loadCRM;
+window.signOut = () => { localStorage.removeItem(KEY); location.reload(); };

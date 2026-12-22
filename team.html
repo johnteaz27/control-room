@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team live map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: map on the left, what is happening on the right; stacks on a phone */
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#18211f; --muted:#5d6a66; --line:#d5dad6;
+  --accent:#0b6e63; --accent-soft:#d6efea;
+  --ok:#2f8f4e; --warn:#b7791f; --bad:#c0392b; --warn-soft:#fbf0d9; --bad-soft:#fbe3df;
+  --display:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111615; --panel:#19201f; --ink:#e6ece9; --muted:#93a19c; --line:#2c3735;
+    --accent:#45c9b7; --accent-soft:#143b36;
+    --ok:#5cc37d; --warn:#e0a84a; --bad:#ef7a6b; --warn-soft:#3a2f17; --bad-soft:#40201c;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111615; --panel:#19201f; --ink:#e6ece9; --muted:#93a19c; --line:#2c3735;
+  --accent:#45c9b7; --accent-soft:#143b36;
+  --ok:#5cc37d; --warn:#e0a84a; --bad:#ef7a6b; --warn-soft:#3a2f17; --bad-soft:#40201c;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--display);font-size:15px;line-height:1.45;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;max-width:1080px;margin:0 auto 12px}
+h1{font-size:20px;font-weight:600;margin:0}
+h2{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.badge{font-family:var(--mono);font-size:12px;padding:3px 8px;border:1px solid var(--warn);color:var(--warn);background:var(--warn-soft);border-radius:4px}
+.controls{display:flex;gap:8px;align-items:center}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;max-width:1080px;margin:0 auto}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+svg{display:block;width:100%;height:auto}
+.node rect{fill:var(--panel);stroke:var(--line);stroke-width:1.2;transition:fill .25s,stroke .25s}
+.node text{fill:var(--ink);font-family:var(--display);font-size:11.5px;font-weight:500;text-anchor:middle;dominant-baseline:middle}
+.node.on rect{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2.4}
+.node.warn rect{stroke:var(--warn)} .node.bad rect{stroke:var(--bad)}
+.dot{fill:var(--ok)} .node.warn .dot{fill:var(--warn)} .node.bad .dot{fill:var(--bad)}
+.band{fill:none;stroke:var(--line);stroke-dasharray:3 4}
+.lbl{fill:var(--muted);font-family:var(--mono);font-size:9.5px;letter-spacing:.06em}
+.pulse{stroke:var(--accent);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-dasharray:6 7;animation:run .6s linear infinite}
+@keyframes run{to{stroke-dashoffset:-13}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+#now{font-size:16px;font-weight:500;min-height:2.9em}
+#now small{display:block;color:var(--muted);font-family:var(--mono);font-size:12px;font-weight:400;margin-top:2px}
+ol,ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#feed li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13.5px;padding:6px 0;border-top:1px solid var(--line)}
+#feed li:first-child{border-top:0}
+#feed time{font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#feed .who{font-weight:600}
+#feed .meta{grid-column:2;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pill{font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:3px;border:1px solid var(--line);margin-left:4px;white-space:nowrap}
+.pill.c{color:var(--ok);border-color:var(--ok)} .pill.r{color:var(--warn);border-color:var(--warn)} .pill.j{color:var(--accent);border-color:var(--accent)}
+#flags li{border-left:4px solid var(--warn);background:var(--warn-soft);padding:8px 10px;border-radius:0 6px 6px 0;font-size:13.5px}
+#flags li.bad{border-color:var(--bad);background:var(--bad-soft)}
+#flags b{display:block}
+#flags .why{color:var(--muted);font-size:12.5px;display:block;margin:2px 0 6px}
+#flags button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.empty{color:var(--muted);font-size:13.5px}
+footer{max-width:1080px;margin:14px auto 0;color:var(--muted);font-size:12.5px}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control room">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b6e63">
+<meta name="robots" content="noindex">
+<style>
+#signin{position:fixed;inset:0;background:var(--bg,#f3f4f1);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50}
+#signin form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+#signin h2{margin:0;font-size:24px} #signin p{margin:0;color:var(--muted,#5d6a66);font-size:14px}
+#signin label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted,#5d6a66)}
+#signin input{font:inherit;font-size:16px;padding:12px;border:1px solid var(--line,#d5dad6);border-radius:10px;background:var(--panel,#fff);color:var(--ink,#18211f)}
+#signin button{font:inherit;font-size:16px;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--accent,#0b6e63);color:#fff;cursor:pointer}
+#signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
+@supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+<header>
+  <h1 style="font-size:16px">Who is working</h1>
+  <div class="controls">
+    <span class="badge">Preview with example events</span>
+    <button id="play" type="button">Pause</button>
+  </div>
+</header>
+<main>
+  <section class="card" aria-label="Map of the team">
+    <svg viewBox="0 0 400 560" role="img" aria-label="Monitors on top, agents in three lanes, the chief of staff gate, then you. The unit that is working is highlighted.">
+      <text class="lbl" x="10" y="16">MONITORS  ·  WATCH AND WAKE</text>
+      <text class="lbl" x="10" y="92">AGENTS  ·  DO THE WORK</text>
+      <rect class="band" x="6" y="100" width="388" height="62" rx="8"/><text class="lbl" x="14" y="114">LIFE</text>
+      <rect class="band" x="6" y="170" width="388" height="62" rx="8"/><text class="lbl" x="14" y="184">ACQUISITION</text>
+      <rect class="band" x="6" y="240" width="388" height="62" rx="8"/><text class="lbl" x="14" y="254">MBA</text>
+      <text class="lbl" x="10" y="338">GATE  ·  CONTINUE, REDO OR YOU</text>
+      <g id="pulses"></g>
+      <g id="nodes"></g>
+    </svg>
+  </section>
+  <div class="side">
+    <section class="card">
+      <h2>Working now</h2>
+      <div id="now" aria-live="polite"></div>
+    </section>
+    <section class="card">
+      <h2>Needs a look</h2>
+      <ul id="flags"></ul>
+    </section>
+    <section class="card">
+      <h2>Activity</h2>
+      <ol id="feed"></ol>
+    </section>
+  </div>
+</main>
+<footer>This preview replays invented events to show how the map behaves. The live version reads the activity log in your CRM, where every run leaves a receipt. The flag button here only marks the row on this screen.</footer>
+
+<script>
+const NODES = {
+  inbox:["Inbox",10,26,88], relationships:["Relationships",106,26,92], market:["Market",206,26,88], clock:["Clock",302,26,88],
+  communications:["Communications",78,120,104], admin:["Admin",190,120,90], people:["People",288,120,96],
+  outreach:["Outreach",78,190,104], transactions:["Transactions",190,190,90], thesis:["Thesis",288,190,96],
+  mba:["MBA",78,260,104],
+  gate:["Chief of staff · gate",110,348,180], you:["You",140,428,120], keeper:["Record keeper · logs every step",60,506,280]
+};
+const H = 34, svgNS = "http://www.w3.org/2000/svg";
+const el = (n, a = {}, t) => { const e = document.createElementNS(svgNS, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; return e; };
+const nodesG = document.getElementById("nodes"), pulsesG = document.getElementById("pulses");
+for (const id in NODES) {
+  const [name, x, y, w] = NODES[id];
+  const g = el("g", { class: "node", id: "n-" + id });
+  g.append(el("rect", { x, y, width: w, height: H, rx: 7 }), el("text", { x: x + w / 2, y: y + H / 2 + 1 }, name));
+  if (id !== "you" && id !== "keeper") g.append(el("circle", { class: "dot", cx: x + w - 9, cy: y + 9, r: 3.2 }));
+  nodesG.append(g);
+}
+const centre = id => { const [, x, y, w] = NODES[id]; return [x + w / 2, y + H / 2]; };
+
+// Each step: unit that works, who handed it over, what happened, the receipt, optional verdict and flag.
+let STEPS = [
+  { u:"clock", t:"Waiting for the first run", m:"" }
+];
+const NAMES = Object.fromEntries(Object.entries(NODES).map(([k, v]) => [k, v[0].split(" · ")[0]]));
+const feed = document.getElementById("feed"), flagsEl = document.getElementById("flags"), now = document.getElementById("now");
+let i = 0, playing = true, timer = null, flagged = {}, clockMin = 7 * 60 + 12;
+const shown = new Set();
+const stamp = () => { clockMin += 3; return String(Math.floor(clockMin / 60) % 24).padStart(2, "0") + ":" + String(clockMin % 60).padStart(2, "0"); };
+
+function renderFlags() {
+  flagsEl.textContent = "";
+  if (!shown.size) { const li = document.createElement("li"); li.className = "empty"; li.style.cssText = "border:0;background:none;padding:0"; li.textContent = "Nothing flagged. Every unit stayed inside its job."; flagsEl.append(li); return; }
+  for (const s of STEPS) if (s.flag && shown.has(s.flag.id)) {
+    const f = s.flag, li = document.createElement("li"); if (f.level === "bad") li.className = "bad";
+    const b = document.createElement("b"); b.textContent = f.title;
+    const why = document.createElement("span"); why.className = "why"; why.textContent = f.why;
+    const btn = document.createElement("button"); btn.type = "button"; btn.setAttribute("aria-pressed", !!flagged[f.id]);
+    btn.textContent = flagged[f.id] ? "Flagged for fixing" : "Flag for fixing";
+    btn.onclick = () => { flagged[f.id] = !flagged[f.id]; renderFlags(); };
+    li.append(b, why, btn); flagsEl.append(li);
+  }
+}
+function step(animate = true) {
+  const s = STEPS[i];
+  document.querySelectorAll(".node.on").forEach(n => n.classList.remove("on"));
+  document.getElementById("n-" + s.u).classList.add("on");
+  pulsesG.textContent = "";
+  if (s.from && animate) { const [x1, y1] = centre(s.from), [x2, y2] = centre(s.u); pulsesG.append(el("line", { class: "pulse", x1, y1, x2, y2 })); }
+  now.textContent = NAMES[s.u] + ": " + s.t;
+  const sm = document.createElement("small"); sm.textContent = s.m; now.append(sm);
+  const li = document.createElement("li"), t = document.createElement("time"), d = document.createElement("div"), who = document.createElement("span"), meta = document.createElement("div");
+  t.textContent = s.time != null ? s.time : stamp(); who.className = "who"; who.textContent = NAMES[s.u] + " "; d.append(who, document.createTextNode(s.t));
+  if (s.v) { const p = document.createElement("span"); p.className = "pill " + s.v[0].toLowerCase(); p.textContent = s.v; d.append(p); }
+  meta.className = "meta"; meta.textContent = "receipt: " + s.m; li.append(t, d, meta); feed.prepend(li);
+  while (feed.children.length > 7) feed.lastChild.remove();
+  if (s.flag) { shown.add(s.flag.id); document.getElementById("n-" + s.flag.unit).classList.add(s.flag.level); renderFlags(); }
+  i = (i + 1) % STEPS.length;
+  if (i === 0) { shown.clear(); setTimeout(() => { if (i === 0) { document.querySelectorAll(".node.warn,.node.bad").forEach(n => n.classList.remove("warn", "bad")); renderFlags(); } }, 2300); }
+}
+function loop() { clearInterval(timer); if (playing) timer = setInterval(step, 2400); }
+document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; loop(); };
+// Real receipts replace the example events as soon as the team has run.
+const UNIT = u => u === "gate" ? "gate" : u.replace(/^(agent|monitor)_/, "").replace("chief_of_staff", "gate").replace("record_keeper", "keeper");
+function useReal(d) {
+  const acts = (d.activity || []).filter(a => NODES[UNIT(a.unit)]);
+  if (!acts.length) return false;
+  const flagsBy = {}; (d.flags || []).forEach(f => flagsBy[f.activity] = f);
+  const out = [];
+  for (const a of acts) {
+    const u = UNIT(a.unit), f = flagsBy[a.id];
+    const parts = [a.reads != null && a.unit !== "gate" ? "read " + a.reads : null, a.writes ? "wrote " + a.writes : null, a.secs != null && a.secs < 3600 ? a.secs + " s" : null, a.model, a.tokens ? a.tokens.toLocaleString("en-GB") + " tokens" : null].filter(Boolean);
+    out.push({ u, from: a.from ? UNIT(a.from) : null, t: a.verdict ? a.reason : a.summary, v: a.verdict, m: parts.join(" · "), time: new Date(a.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      flag: f ? { id: "r" + f.id, unit: UNIT(f.unit), level: f.level === "red" ? "bad" : "warn", title: f.kind.replace(/_/g, " "), why: f.detail } : null });
+    if (a.verdict === "YOU") out.push({ u: "you", from: "gate", t: "Waiting for you: " + a.summary + " (" + a.task + ")", m: "your decision", time: "" });
+  }
+  STEPS = out;
+  document.querySelector(".badge").textContent = "Real run of " + new Date(acts[0].at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", replayed";
+  document.querySelector("footer").textContent = "This replays the receipts of the team's real run from your CRM. Each line is what a unit actually read and wrote. Open warnings: " + (d.flags || []).length + ".";
+  return true;
+}
+function boot(real) { feed.textContent = ""; i = 0; for (let k = 0; k < (real ? STEPS.length : 14); k++) step(false); renderFlags(); loop(); }
+(parent === window ? loadCRM() : new Promise(res => { const t = setInterval(() => { if (parent.CRM_READY) { clearInterval(t); res(parent.CRM_READY); } }, 100); })).then(d => boot(useReal(d))).catch(() => boot(false));
+</script>
+</body>
+</html>

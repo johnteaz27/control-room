@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: tabs on top, list on the left, the open record on the right; one column on a phone */
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#18211f; --muted:#5d6a66; --line:#d5dad6;
+  --accent:#0b6e63; --accent-soft:#d6efea;
+  --ok:#2f8f4e; --warn:#b7791f; --bad:#c0392b; --bad-soft:#fbe3df;
+  --display:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111615; --panel:#19201f; --ink:#e6ece9; --muted:#93a19c; --line:#2c3735;
+    --accent:#45c9b7; --accent-soft:#143b36; --ok:#5cc37d; --warn:#e0a84a; --bad:#ef7a6b; --bad-soft:#40201c;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111615; --panel:#19201f; --ink:#e6ece9; --muted:#93a19c; --line:#2c3735;
+  --accent:#45c9b7; --accent-soft:#143b36; --ok:#5cc37d; --warn:#e0a84a; --bad:#ef7a6b; --bad-soft:#40201c;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--display);font-size:15px;line-height:1.45;display:flex;flex-direction:column}
+header{padding:12px 16px 0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
+h1{font-size:19px;font-weight:600;margin:0}
+.stamp{font-family:var(--mono);font-size:12px;color:var(--muted)}
+nav{display:flex;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+nav a{padding:8px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap;font-weight:500}
+nav a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
+nav a span{font-family:var(--mono);font-size:12px;margin-left:4px;color:var(--muted)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,400px) minmax(0,1fr)}
+#listpane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.tools{padding:10px 16px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+input[type=search]{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+input:focus-visible,button:focus-visible,a:focus-visible,li:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:inherit;font-size:12.5px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li{padding:9px 16px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+#list li:hover{background:var(--panel)}
+#list li.sel{background:var(--accent-soft)}
+#list li.group{cursor:default;background:var(--bg);font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 16px;position:sticky;top:0}
+#list .t{font-weight:500;overflow-wrap:anywhere}
+#list .s{grid-column:1/-1;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#list .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.late{color:var(--bad)!important}
+#detail{overflow-y:auto;padding:20px 24px 40px;min-width:0}
+#detail h2{font-size:22px;font-weight:600;margin:0 0 2px;text-wrap:balance}
+.sub{color:var(--muted);margin-bottom:10px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.pill{font-family:var(--mono);font-size:11.5px;padding:2px 7px;border:1px solid var(--line);border-radius:4px;color:var(--muted)}
+.pill.a{border-color:var(--accent);color:var(--accent)} .pill.b{border-color:var(--bad);color:var(--bad)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 14px;font-size:14px}
+dt{color:var(--muted)} dd{margin:0;overflow-wrap:anywhere}
+h3{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 6px}
+.block{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;max-width:75ch}
+ul.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-width:75ch}
+ul.rows li{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:14px;overflow-wrap:anywhere}
+ul.rows small{color:var(--muted);font-family:var(--mono);font-size:12px;margin-left:6px}
+a.lk,button.lk{color:var(--accent);background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+#dash{display:none;flex:1;min-height:0;overflow-y:auto;padding:16px}
+body.dash main{display:none} body.dash #dash{display:block}
+.grid{display:grid;grid-template-columns:280px minmax(0,1fr) 340px;gap:16px;max-width:1500px;margin:0 auto;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.card h3{margin:0 0 10px}
+.card .hint{color:var(--muted);font-size:12.5px;margin-top:8px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{font:inherit;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer;color:var(--ink)}
+.tile b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:12.5px;color:var(--muted)}
+.tile.hot b{color:var(--bad)} .tile[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.gate{margin-bottom:14px} .gate:last-child{margin-bottom:0}
+.gate .top{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.gate .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent);min-width:2px}
+.gate small{color:var(--muted);font-size:12.5px} .gate small.behind{color:var(--bad)}
+.board{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.lane{max-height:430px;overflow-y:auto;flex:0 0 168px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:120px}
+.lane h4{margin:0 0 8px;font-size:12px;font-weight:600;display:flex;justify-content:space-between;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.lane h4 b{font-family:var(--mono);color:var(--ink)}
+.tc{font:inherit;display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:13px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+.tc small{display:block;color:var(--muted);font-size:11.5px}
+.lane .none{color:var(--muted);font-size:12px}
+.stack{display:flex;height:22px;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.stack i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+ul.act{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+ul.act li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+ul.act li:first-child{border-top:0;padding-top:0}
+ul.act .t{overflow-wrap:anywhere;font-size:14px} ul.act .s{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+ul.act .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.rank{font-family:var(--mono);color:var(--accent);margin-right:6px}
+.more{font:inherit;font-size:13px;margin-top:8px;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+.urgent{border-color:var(--bad);border-width:2px}
+.urgent .tag{font-family:var(--mono);font-size:11.5px;color:var(--bad);letter-spacing:.08em;text-transform:uppercase}
+.urgent h4{margin:4px 0 6px;font-size:17px;font-weight:600;text-wrap:balance}
+.urgent p{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.msg{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14.5px;white-space:pre-wrap;margin-bottom:10px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:14px;font-weight:500;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.ask form{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.ask .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ask .quick button{font:inherit;font-size:12.5px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);cursor:pointer}
+#answer{white-space:pre-wrap;font-size:14.5px;margin-top:12px;overflow-wrap:anywhere}
+#answer:empty{display:none}
+.statusline{font:inherit;width:100%;text-align:left;background:none;border:0;color:var(--muted);font-size:13px;padding:2px 4px;cursor:pointer}
+.statusline b{color:var(--ink);font-weight:500}
+.big{list-style:none;margin:0;padding:0}
+.big li{display:flex;align-items:center;gap:14px;padding:12px 2px;border-top:1px solid var(--line);cursor:pointer}
+.big li:first-child{border-top:0}
+.big b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;min-width:46px;line-height:1}
+.big li.hot b{color:var(--bad)} .big li.zero b{color:var(--muted)}
+.big .t{flex:1;min-width:0} .big .t span{display:block;font-size:15px;font-weight:500} .big .t small{color:var(--muted);font-size:12.5px}
+.big li::after{content:"\203A";color:var(--muted);font-size:20px}
+.big li[aria-expanded="true"]{background:var(--accent-soft);margin:0 -8px;padding:12px 10px;border-radius:8px;border-top-color:transparent}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.trio b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums} .trio span{font-size:12.5px;color:var(--muted)}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps button{font:inherit;font-size:12.5px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);cursor:pointer}
+.steps button b{color:var(--ink);margin-left:6px;font-variant-numeric:tabular-nums}
+:root{--accent-2:#8cc7bf}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--accent-2:#2a7d72}}
+:root[data-theme="dark"]{--accent-2:#2a7d72}
+.dash2{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;max-width:1560px;margin:0 auto;align-items:start}
+.dash2 .side{position:sticky;top:0}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+.card.goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 28px} .card.goals h3{grid-column:1/-1}
+.bars{display:grid;gap:2px}
+.barrow{display:grid;grid-template-columns:200px minmax(0,1fr) 86px;align-items:center;gap:12px;background:none;border:0;padding:8px;border-radius:8px;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.barrow:hover{background:var(--bg)} .barrow[aria-pressed="true"]{background:var(--accent-soft)}
+.barrow .lb{font-size:14.5px;font-weight:500} .barrow .lb small{display:block;font-size:11.5px;font-weight:400;color:var(--muted);line-height:1.3}
+.track{height:22px;display:flex;gap:2px}
+.fill{height:100%;background:var(--accent);border-radius:0 4px 4px 0;transition:width .8s cubic-bezier(.2,.7,.2,1)}
+.fill.b{background:var(--accent-2)} .fill.sq{border-radius:0}
+.barrow.zero .fill{background:var(--line);width:2px!important}
+.barrow .v{text-align:right;white-space:nowrap} .barrow .v b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums} .barrow .v small{color:var(--muted);font-size:12px;margin-left:6px}
+.barrow.zero .v b{color:var(--muted)}
+.lg{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin:8px 8px 0} .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--accent)} .lg i.b{background:var(--accent-2)}
+.drawerhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px} .drawerhead h3{margin:0}
+.x{font:inherit;background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px;padding:4px}
+.lane h4 b{font-size:18px;color:var(--ink)} .lane .mini{height:4px;background:var(--line);border-radius:2px;margin:-2px 0 8px;overflow:hidden} .lane .mini i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.lane.empty{opacity:.55;min-height:0}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+@media (max-width:1100px){.dash2{grid-template-columns:minmax(0,1fr)} .dash2 .side{position:static}}
+@media (max-width:760px){.two{grid-template-columns:minmax(0,1fr)} .barrow{grid-template-columns:150px minmax(0,1fr) 64px;gap:8px;padding:8px 2px} .card.goals{grid-template-columns:minmax(0,1fr)} .barrow .v small{display:block;margin:0;font-size:11px}}
+#tabbar{display:none}
+.phone-only{display:none}
+@media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .grid .wide{grid-column:1/-1;order:3}}
+@media (max-width:760px){
+  nav{display:none}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  #dash{padding:12px 12px 20px}
+  .desk-only{display:none}
+  .phone-only{display:block}
+  #tabbar{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom)}
+  #tabbar a{padding:10px 4px 9px;text-align:center;font-size:12.5px;color:var(--muted);text-decoration:none;font-weight:500;border-top:2px solid transparent}
+  #tabbar a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
+  header{padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+}
+#back{display:none;font:inherit;margin-bottom:12px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+.empty{color:var(--muted);padding:24px 0}
+#team{display:none;flex:1;min-height:0;border:0;width:100%}
+body.team main{display:none} body.team #team{display:block}
+@media (max-width:760px){
+  main{grid-template-columns:minmax(0,1fr)}
+  #listpane{border-right:0}
+  #detail{display:none;padding:16px}
+  body.open #listpane{display:none} body.open #detail{display:block} body.open #back{display:inline-block}
+}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control room">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b6e63">
+<meta name="robots" content="noindex">
+<style>
+#signin{position:fixed;inset:0;background:var(--bg,#f3f4f1);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50}
+#signin form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+#signin h2{margin:0;font-size:24px} #signin p{margin:0;color:var(--muted,#5d6a66);font-size:14px}
+#signin label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted,#5d6a66)}
+#signin input{font:inherit;font-size:16px;padding:12px;border:1px solid var(--line,#d5dad6);border-radius:10px;background:var(--panel,#fff);color:var(--ink,#18211f)}
+#signin button{font:inherit;font-size:16px;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--accent,#0b6e63);color:#fff;cursor:pointer}
+#signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
+@supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+<header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
+<nav id="nav" aria-label="Sections"></nav>
+<main>
+  <section id="listpane">
+    <div class="tools"><input type="search" id="q" placeholder="Search" aria-label="Search this list"><div class="chips" id="chips"></div></div>
+    <ul id="list"></ul>
+  </section>
+  <section id="detail" aria-live="polite"><button id="back" type="button">Back</button><div id="body"></div></section>
+</main>
+<section id="dash"></section>
+<iframe id="team" title="Map of the team of agents" src="team.html"></iframe>
+<div id="tabbar"></div>
+<script>
+const $ = id => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { if (k === "class") e.className = props[k]; else if (k.startsWith("on")) e[k] = props[k]; else e.setAttribute(k, props[k]); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e; };
+const today = new Date().toISOString().slice(0, 10);
+const fmt = d => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const nice = s => (s || "").replace(/_/g, " ");
+let D, P = {}, O = {}, M = {}, view = "people", sel = null, q = "", chip = "all";
+
+const VIEWS = {
+  people: { label: "People", chips: ["all", "active", "to_meet", "contacted", "investor", "intermediary", "mentor", "operator", "touch due"],
+    rows: () => D.people.filter(p => chip === "all" || p.stage === chip || p.role === chip || (chip === "touch due" && p.next_touch && p.next_touch <= today))
+      .map(p => ({ id: p.id, t: p.name, s: [p.title, p.org].filter(Boolean).join(" · "), r: p.next_touch ? fmt(p.next_touch).replace(/ \d{4}$/, "") : "", late: p.next_touch && p.next_touch < today, text: [p.name, p.org, p.title, p.region, p.city, p.email, p.notes].join(" ") })) },
+  companies: { label: "Companies", chips: ["all", "target", "investor", "advisor", "other"],
+    rows: () => D.orgs.filter(o => chip === "all" || o.kind === chip)
+      .map(o => ({ id: o.id, t: o.name, s: [o.sector, o.city || o.region, o.t_stage && "target: " + nice(o.t_stage)].filter(Boolean).join(" · "), r: o.people ? o.people + (o.people > 1 ? " people" : " person") : "", text: [o.name, o.sector, o.city, o.region, o.notes].join(" ") })) },
+  todos: { label: "To-dos", chips: ["all", "overdue", "high priority", "eta", "mba", "careers"],
+    rows: () => { const out = []; let g = "";
+      for (const n of D.steps.filter(n => chip === "all" || (chip === "overdue" && n.due && n.due < today) || (chip === "high priority" && n.priority === 1) || n.lane === chip)) {
+        const grp = !n.due ? "No date" : n.due < today ? "Overdue" : n.due <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) ? "Next 7 days" : "Later";
+        out.push({ id: n.id, group: grp, t: n.title.length > 110 ? n.title.slice(0, 110) + "…" : n.title, s: [P[n.person]?.name, O[n.org]?.name].filter(Boolean).join(" · "), r: n.due ? fmt(n.due).replace(/ \d{4}$/, "") : "", late: n.due && n.due < today, text: [n.title, n.detail, P[n.person]?.name].join(" ") });
+      } return out; } },
+  meetings: { label: "Meetings", chips: ["all", "thank-you owed", "eta", "mba"],
+    rows: () => D.meetings.filter(m => chip === "all" || (chip === "thank-you owed" && (m.thank_you === "to_draft" || m.thank_you === "drafted")) || m.lane === chip)
+      .map(m => ({ id: m.id, t: m.title || "Meeting", s: m.place || "", r: fmt(m.on), text: [m.title, m.place, m.notes, m.debrief, m.prep].join(" ") })) }
+};
+
+const PHONE = () => matchMedia("(max-width:760px)").matches;
+const DASH = ["dashboard", "today", "pipe", "askv"];
+const TABS = [["today", "Home"], ["pipe", "Pipeline"], ["askv", "Ask"], ["team", "Team"]];
+let prev = null, tile = null;
+const short = d => d ? fmt(d).replace(/ \d{4}$/, "") : "";
+const days = d => Math.round((new Date(today) - new Date(d)) / 864e5);
+const plus = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const isSend = n => /^(send|reply|text|nudge|invite|report back|ask|tell|answer|read and answer|contact|update|check in)\b/i.test(n.title);
+const isDecide = n => /^(decide|approve|review)\b/i.test(n.title);
+
+function go(v, id) { if (DASH.includes(view) || view === "team") prev = view; view = v; sel = id || null; chip = "all"; q = ""; $("q").value = ""; if (location.hash !== "#" + v) location.hash = v; render(); document.body.classList.toggle("open", !!id); }
+function home() { return PHONE() ? "today" : "dashboard"; }
+
+// ---- widgets
+const actRow = (t, sub, right, late, fn, rank) => h("li", { tabindex: "0", onclick: fn, onkeydown: e => { if (e.key === "Enter") fn(); } }, h("span", { class: "t" }, rank ? h("span", { class: "rank" }, rank) : null, t), h("span", { class: "r" + (late ? " late" : "") }, right || ""), sub ? h("span", { class: "s" }, sub) : null);
+const cut = (t, n = 96) => t.length > n ? t.slice(0, n) + "…" : t;
+const stepRow = (n, rank) => actRow(cut(n.title, 64), [P[n.person]?.name, O[n.org]?.name].filter(Boolean).join(" · "), n.due ? short(n.due) : "", n.due && n.due < today, () => go("todos", n.id), rank);
+const card = (title, ...kids) => h("section", { class: "card" }, title ? h("h3", {}, title) : null, ...kids);
+const listOr = (rows, empty) => rows.length ? h("ul", { class: "act" }, rows) : h("p", { class: "hint", style: "margin:0" }, empty);
+
+function top5() {
+  const hi = D.steps.filter(n => n.priority === 1 && n.due);
+  const soon = hi.filter(n => n.due >= today && n.due <= plus(3)).sort((a, b) => a.due.localeCompare(b.due));
+  const lateRecent = hi.filter(n => n.due < today).sort((a, b) => b.due.localeCompare(a.due));
+  return [...soon, ...lateRecent].slice(0, 5);
+}
+function wTop5() { return card("Top 5 today", listOr(top5().map((n, i) => stepRow(n, String(i + 1))), "Nothing urgent."), h("p", { class: "hint" }, "Ranked by priority and date for now. The chief of staff will rank these once it runs."), h("button", { class: "more", type: "button", onclick: () => go("todos") }, "All " + D.steps.length + " open to-dos")); }
+function upcoming() { return D.meetings.filter(m => m.on >= today && m.on <= plus(7)).sort((a, b) => a.on.localeCompare(b.on)); }
+function wMeetings(full) {
+  const up = upcoming(), recent = D.meetings.filter(m => m.on < today).slice(0, full ? 8 : 4);
+  const row = m => actRow(m.title || "Meeting", [m.place, m.prep ? "prep ready" : "no prep yet"].filter(Boolean).join(" · "), short(m.on) + (m.at ? " " + m.at : ""), false, () => go("meetings", m.id));
+  const kids = [card("Next 7 days", listOr(up.map(row), "No meetings in the next 7 days."))];
+  if (full && up[0]) kids.push(card("Prep for " + (up[0].title || "the next meeting"), h("div", { class: "block", style: "border:0;padding:0" }, up[0].prep || "No prep written yet.")));
+  kids.push(card("Recent meetings", listOr(recent.map(m => actRow(m.title || "Meeting", "thank-you: " + nice(m.thank_you), short(m.on), m.thank_you === "to_draft", () => go("meetings", m.id))), "None.")));
+  return kids;
+}
+function buckets() {
+  return {
+    send: D.steps.filter(isSend).sort((a, b) => (a.due || "9").localeCompare(b.due || "9")),
+    decide: D.steps.filter(isDecide).sort((a, b) => (a.due || "9").localeCompare(b.due || "9")),
+    thanks: D.meetings.filter(m => m.thank_you === "to_draft" || m.thank_you === "drafted"),
+    cold: D.people.filter(p => p.next_touch && p.next_touch < today && p.stage !== "dormant").sort((a, b) => (a.priority || 9) - (b.priority || 9) || a.next_touch.localeCompare(b.next_touch)),
+    confirm: D.commitments.filter(c => c.status === "waiting")
+  };
+}
+function wTiles(B, pick) {
+  const mk = (k, n, label, hot) => h("button", { class: "tile" + (hot && n ? " hot" : ""), type: "button", "aria-pressed": String(tile === k), onclick: () => pick(k) }, h("b", {}, String(n)), h("span", {}, label));
+  return h("div", { class: "tiles" }, mk("send", B.send.length, "messages to send or answer", true), mk("cold", B.cold.length, "people going cold", true), mk("thanks", B.thanks.length, "thank-yous not sent", true), mk("decide", B.decide.length, "decisions waiting on you"));
+}
+function bucketList(B, k, n) {
+  const rows = { send: () => B.send.map(x => stepRow(x)), decide: () => B.decide.map(x => stepRow(x)),
+    thanks: () => B.thanks.map(m => actRow(m.title || "Meeting", "thank-you: " + nice(m.thank_you), short(m.on), true, () => go("meetings", m.id))),
+    cold: () => B.cold.map(p => actRow(p.name, [p.title, p.org].filter(Boolean).join(" · "), days(p.next_touch) + " d late", true, () => go("people", p.id))),
+    confirm: () => B.confirm.map(c => actRow(cut(c.what), M[c.meeting] ? "from " + (M[c.meeting].title || "a meeting") : "", M[c.meeting] ? short(M[c.meeting].on) : "", false, () => c.meeting && go("meetings", c.meeting))) }[k]();
+  return n ? rows.slice(0, n) : rows;
+}
+const TITLES = { send: "Messages to send or answer", cold: "People going cold", thanks: "Thank-yous not sent", decide: "Decisions waiting on you", confirm: "Follow-ups from meetings to confirm" };
+const STAGES = [["identified", "Identified"], ["researched", "Researched"], ["cleared_to_contact", "Cleared"], ["contacted", "Contacted"], ["replied", "Replied"], ["conversation", "Conversation"], ["nda", "NDA"], ["ioi", "Offer talks"], ["loi", "LOI"]];
+function wPipeline() {
+  const T = D.orgs.filter(o => o.t_stage), passed = T.filter(o => o.t_stage === "passed").length;
+  return card("Acquisition pipeline", h("div", { class: "board" }, STAGES.map(([k, label]) => { const c = T.filter(o => o.t_stage === k || (k === "ioi" && o.t_stage === "diligence"));
+    return h("div", { class: "lane" }, h("h4", {}, label, h("b", {}, String(c.length))), c.length ? c.map(o => h("button", { class: "tc", type: "button", onclick: () => go("companies", o.id) }, o.name, h("small", {}, [o.sector, o.city || o.region].filter(Boolean).join(" · ") || "no detail yet"))) : h("div", { class: "none" }, "Empty")); })),
+    h("p", { class: "hint" }, passed + " passed. No owner has been contacted yet, so every target sits in the first column."));
+}
+function wRelations() {
+  const order = [["active", "Active", "var(--accent)"], ["met", "Met", "var(--ok)"], ["contacted", "Contacted", "var(--warn)"], ["to_meet", "To meet", "var(--muted)"], ["dormant", "Dormant", "var(--line)"]];
+  const n = k => D.people.filter(p => p.stage === k).length, tot = D.people.length;
+  return card("Relationships, " + tot + " people", h("div", { class: "stack" }, order.map(([k, , c]) => h("i", { style: "width:" + 100 * n(k) / tot + "%;background:" + c, title: k }))),
+    h("div", { class: "legend" }, order.map(([k, label, c]) => h("span", {}, h("i", { style: "background:" + c }), label + " " + n(k)))),
+    h("button", { class: "more", type: "button", onclick: () => go("people") }, "Browse everyone"));
+}
+// ---- people: who owes whom a reply, from the dates of the last message each way
+const first = t => ((t || "").match(/^.*?[.!?](?=\s|$)/) || [t || ""])[0].trim();
+const lastSeen = p => [p.last, p.inb, p.outb].filter(Boolean).sort().pop();
+function replies() {
+  const pr = (a, b) => (a.priority || 9) - (b.priority || 9);
+  return {
+    me: D.people.filter(p => p.owed === "me" && p.owed_since && days(p.owed_since) >= 3).sort((a, b) => pr(a, b) || a.owed_since.localeCompare(b.owed_since)),
+    drafts: D.people.filter(p => p.draft_on).sort((a, b) => a.draft_on.localeCompare(b.draft_on)),
+    them: D.people.filter(p => p.owed === "them" && p.owed_since && days(p.owed_since) >= 10).sort((a, b) => pr(a, b) || a.owed_since.localeCompare(b.owed_since)),
+    touch: D.people.filter(p => p.kit && (!lastSeen(p) || days(lastSeen(p)) >= p.kit)).sort((a, b) => (lastSeen(a) || "0").localeCompare(lastSeen(b) || "0")),
+    thanks: D.meetings.filter(m => m.thank_you === "to_draft" || m.thank_you === "drafted")
+  };
+}
+const RDEF = { me: ["Waiting on you", "They wrote 3 days ago or more, no answer from you"], them: ["No answer yet", "10 days or more since you wrote, nothing back"], touch: ["Keep in touch", "Important people, 2 months or more without news"], thanks: ["Thank-yous not sent", "After a meeting"] };
+function replyRows(R, k) {
+  const who = p => [p.title, p.org].filter(Boolean).join(" · ");
+  if (k === "me") return R.me.map(p => actRow(p.name, who(p), (p.draft_on ? "draft saved · " : "") + days(p.owed_since) + " days", true, () => go("people", p.id)));
+  if (k === "them") return R.them.map(p => actRow(p.name, who(p), days(p.owed_since) + " days", false, () => go("people", p.id)));
+  if (k === "drafts") return R.drafts.map(p => actRow(p.name, who(p), "saved " + short(p.draft_on), true, () => go("people", p.id)));
+  if (k === "touch") return R.touch.map(p => actRow(p.name, who(p), lastSeen(p) ? "last " + short(lastSeen(p)) : "no contact on record", false, () => go("people", p.id)));
+  return R.thanks.map(m => actRow(m.title || "Meeting", "", short(m.on), false, () => go("meetings", m.id)));
+}
+function wPeople() {
+  const R = replies();
+  const row = k => h("li", { class: (k === "me" && R[k].length ? "hot" : "") + (R[k].length ? "" : " zero"), tabindex: "0", role: "button", "aria-expanded": String(tile === k), onclick: () => { tile = tile === k ? null : k; renderDash(); }, onkeydown: e => { if (e.key === "Enter") e.currentTarget.click(); } },
+    h("b", {}, String(R[k].length)), h("div", { class: "t" }, h("span", {}, RDEF[k][0]), h("small", {}, RDEF[k][1])));
+  const filled = D.people.filter(p => p.inb || p.outb).length;
+  return [card("People", h("ul", { class: "big" }, ["me", "them", "touch", "thanks"].map(row)),
+      h("p", { class: "hint", style: "margin:10px 0 0" }, "Reply dates are on record for " + filled + " of " + D.people.length + " people so far. The rest are being read from your mail.")),
+    tile && RDEF[tile] ? card(RDEF[tile][0], listOr(replyRows(R, tile), "Nobody here.")) : null];
+}
+function wNetwork() {
+  const inMeet = new Set(D.meetings.flatMap(m => m.who || []));
+  const met = D.people.filter(p => p.met_on || inMeet.has(p.id) || p.stage === "active" || p.stage === "met"), ms = new Set(met.map(p => p.id));
+  const talk = D.people.filter(p => !ms.has(p.id) && (lastSeen(p) || p.stage === "contacted"));
+  const cell = (n, l) => h("div", {}, h("b", {}, String(n)), h("span", {}, l));
+  return card("Your network, " + D.people.length + " people", h("div", { class: "trio" }, cell(met.length, "met or spoken"), cell(talk.length, "written to, not met"), cell(D.people.length - met.length - talk.length, "not yet contacted")),
+    h("p", { class: "hint", style: "margin:10px 0 0" }, "Counted from meetings and dates on record, so anyone you met without a note is missing."), h("button", { class: "more", type: "button", onclick: () => go("people") }, "Browse everyone"));
+}
+function wStages() {
+  const T = D.orgs.filter(o => o.t_stage);
+  return card("Acquisition pipeline, " + T.length + " companies", h("div", { class: "steps" }, STAGES.map(([k, label]) => h("button", { type: "button", onclick: () => go("companies") }, label, h("b", {}, String(T.filter(o => o.t_stage === k || (k === "ioi" && o.t_stage === "diligence")).length))))));
+}
+// ---- the charts. Every bar is a button, and a press opens its list.
+let pickBar = null, grown = false, defaulted = false;
+function momentum() {
+  const R = replies(), NY = needsYou(), old = (arr, f) => arr.length ? Math.max(...arr.map(x => f(x) ? days(f(x)) : 0)) : 0;
+  return [
+    { k: "send", label: "Ready to send", sub: "Drafted for you, goes when you press", items: NY.filter(n => n.message) },
+    { k: "me", label: "Waiting on you", sub: RDEF.me[1], items: R.me, age: old(R.me, p => p.owed_since) },
+    { k: "drafts", label: "Drafts not sent", sub: "You wrote it in Outlook and never sent it", items: R.drafts, age: old(R.drafts, p => p.draft_on) },
+    { k: "them", label: "No answer yet", sub: RDEF.them[1], items: R.them, age: old(R.them, p => p.owed_since) },
+    { k: "touch", label: "Keep in touch", sub: RDEF.touch[1], items: R.touch, age: old(R.touch, lastSeen) },
+    { k: "thanks", label: "Thank-yous", sub: "Met, no thank-you sent yet", items: R.thanks, age: old(R.thanks, m => m.on) },
+    { k: "decide", label: "Decisions", sub: "Only you can decide these", items: NY.filter(n => !n.message) },
+    { k: "meet", label: "Meetings", sub: "In the next 7 days", items: upcoming() }
+  ];
+}
+const ROLE = { owner: "Owners", intermediary: "Intermediaries", investor: "Investors", mentor: "Mentors", searcher: "Searchers", operator: "Operators", classmate: "Classmates", faculty: "Faculty", friend: "Friends", family: "Family", school_staff: "School staff", other: "Other" };
+function metSet() { const inMeet = new Set(D.meetings.flatMap(m => m.who || [])); return new Set(D.people.filter(p => p.met_on || inMeet.has(p.id) || p.stage === "active" || p.stage === "met").map(p => p.id)); }
+function network() {
+  const met = metSet(), by = {};
+  for (const p of D.people) (by[p.role || "other"] = by[p.role || "other"] || []).push(p);
+  return Object.entries(by).map(([r, ps]) => ({ k: "role:" + r, label: ROLE[r] || nice(r), items: ps, a: ps.filter(p => met.has(p.id)).length })).sort((x, y) => (x.k === "role:other") - (y.k === "role:other") || y.items.length - x.items.length);
+}
+function barChart(rows, stacked) {
+  const max = Math.max(1, ...rows.map(r => r.items.length));
+  return h("div", { class: "bars" }, rows.map(r => { const n = r.items.length, w = v => (grown ? 100 * v / max : 0) + "%";
+    const fills = stacked ? [h("i", { class: "fill" + (n - r.a ? " sq" : ""), "data-w": 100 * r.a / max, style: "width:" + w(r.a) }), n - r.a ? h("i", { class: "fill b", "data-w": 100 * (n - r.a) / max, style: "width:" + w(n - r.a) }) : null] : [h("i", { class: "fill", "data-w": 100 * n / max, style: "width:" + w(n) })];
+    return h("button", { class: "barrow" + (n ? "" : " zero"), type: "button", "aria-pressed": String(pickBar === r.k), title: r.sub || (stacked ? r.a + " met or spoken, " + (n - r.a) + " not yet" : ""), "aria-label": r.label + ", " + n + (stacked ? ", " + r.a + " met or spoken" : ""), onclick: () => { pickBar = pickBar === r.k ? null : r.k; renderDash(); if (PHONE() && pickBar) $("drawer")?.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+      h("span", { class: "lb" }, r.label, r.sub ? h("small", {}, r.sub) : null), h("span", { class: "track" }, fills), h("span", { class: "v" }, h("b", {}, String(n)), r.age ? h("small", {}, "oldest " + r.age + "d") : null)); }));
+}
+function grow() { if (grown) return; requestAnimationFrame(() => requestAnimationFrame(() => { grown = true; document.querySelectorAll(".fill[data-w]").forEach(e => e.style.width = e.dataset.w + "%"); })); }
+function wMomentum() { return card("What needs a move", barChart(momentum()), pickBar ? null : h("p", { class: "hint", style: "margin:8px 8px 0" }, "Press a bar to see who and what.")); }
+function wNet() { const filled = D.people.filter(p => p.inb || p.outb).length;
+  return card("Your network, " + D.people.length + " people", barChart(network(), true), h("div", { class: "lg" }, h("span", {}, h("i", {}), "Met or spoken"), h("span", {}, h("i", { class: "b" }), "Not yet")),
+    h("p", { class: "hint", style: "margin:8px 8px 0" }, "From meetings and dates on record. Mail has been read for " + filled + " of " + D.people.length + " people so far.")); }
+function wDrawer() {
+  if (!pickBar) return null;
+  const all = [...momentum(), ...network()], r = all.find(x => x.k === pickBar); if (!r) return null;
+  const who = p => [p.title, p.org].filter(Boolean).join(" · "), R = replies(), met = metSet();
+  let body;
+  if (r.k === "send") body = r.items.length ? r.items.map(n => wUrgent(n, true)) : null;
+  else if (r.k === "decide") body = r.items.length ? h("ul", { class: "act" }, r.items.map(n => actRow(n.result ? first(n.result) : cut(n.step.title, 70), n.risk ? first(n.risk) : "", n.step.due ? short(n.step.due) : "", false, () => go("todos", n.step.id)))) : null;
+  else if (r.k === "meet") body = r.items.length ? h("ul", { class: "act" }, r.items.map(m => actRow(m.title || "Meeting", m.prep ? "prep ready" : "no prep yet", short(m.on) + (m.at ? " " + m.at : ""), false, () => go("meetings", m.id)))) : null;
+  else if (r.k.startsWith("role:")) body = h("ul", { class: "act" }, [...r.items].sort((a, b) => (a.priority || 9) - (b.priority || 9) || a.name.localeCompare(b.name)).map(p => actRow(p.name, who(p), met.has(p.id) ? (lastSeen(p) ? "last " + short(lastSeen(p)) : "met") : "not yet", false, () => go("people", p.id))));
+  else { const rows = replyRows(R, r.k); body = rows.length ? h("ul", { class: "act" }, rows) : null; }
+  return h("section", { class: "card", id: "drawer" }, h("div", { class: "drawerhead" }, h("h3", {}, r.label + " · " + r.items.length), h("button", { class: "x", type: "button", onclick: () => { pickBar = null; renderDash(); } }, "Close")),
+    r.sub ? h("p", { class: "hint", style: "margin:2px 0 10px" }, r.sub) : h("div", { style: "height:8px" }), ...(Array.isArray(body) ? body : [body || h("p", { class: "hint", style: "margin:0" }, "Nothing here right now.")]));
+}
+function wDay() {
+  const hm = d => new Date(d).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), dk = d => new Date(d).toISOString().slice(0, 10), now = new Date();
+  const cal = (D.calendar || []).map(c => ({ day: c.all_day ? (dk(c.start) < today ? today : dk(c.start)) : dk(c.start), t: c.all_day ? "" : hm(c.start), title: c.title, sub: [c.who, c.place].filter(Boolean).join(" · "), all: c.all_day, until: c.all_day && c.end ? short(dk(c.end)) : "", over: !c.all_day && new Date(c.end || c.start) < now }));
+  const mt = D.meetings.filter(m => m.on >= today && m.on <= plus(7)).map(m => ({ day: m.on, t: m.at || "", title: m.title || "Meeting", sub: [(m.who || []).map(id => P[id]?.name).filter(Boolean).join(", "), m.place, m.prep ? "prep ready" : "no prep yet"].filter(Boolean).join(" · "), fn: () => go("meetings", m.id) }));
+  const all = [...cal, ...mt].filter(x => x.day <= plus(7) && !x.over).sort((a, b) => (a.day + (a.t || "00")).localeCompare(b.day + (b.t || "00")));
+  const row = x => actRow(x.title, x.sub, x.all ? (x.until ? "until " + x.until : "all day") : (x.day === today ? "" : short(x.day) + " ") + x.t, false, x.fn || (() => {}));
+  const td = all.filter(x => x.day === today), later = all.filter(x => x.day > today).slice(0, 4);
+  return card("Your day", listOr(td.map(row), "Nothing on your calendar today."), later.length ? h("h3", { style: "margin:14px 0 4px" }, "Coming up") : null, later.length ? h("ul", { class: "act" }, later.map(row)) : null);
+}
+function wBoard() {
+  const T = D.orgs.filter(o => o.t_stage), passed = T.filter(o => o.t_stage === "passed").length, cols = STAGES.map(([k, label]) => [label, T.filter(o => o.t_stage === k || (k === "ioi" && o.t_stage === "diligence"))]), max = Math.max(1, ...cols.map(c => c[1].length));
+  return card("Acquisition pipeline, " + (T.length - passed) + " companies", h("div", { class: "board" }, cols.map(([label, c]) => h("div", { class: "lane" + (c.length ? "" : " empty") }, h("h4", {}, label, h("b", {}, String(c.length))), h("div", { class: "mini" }, h("i", { style: "width:" + 100 * c.length / max + "%" })),
+    c.map(o => h("button", { class: "tc", type: "button", onclick: () => go("companies", o.id) }, o.name, h("small", {}, [o.sector ? cut(o.sector, 44) : null, o.city || o.region].filter(Boolean).join(" · ") || "no detail yet")))))),
+    gateLine());
+}
+function gates() { const st = k => D.orgs.filter(o => k.includes(o.t_stage)).length; return ((D.settings && D.settings.gates) || []).map(g => ({ name: g.name, n: st(g.stages || []), goal: g.goal, by: g.by })); }
+function gateLine() { const g = gates().slice(0, 2); return g.length ? h("p", { class: "hint", style: "margin:10px 0 0" }, g.map(x => x.name + " " + x.n + " of " + x.goal + " by " + short(x.by)).join(". ") + ".") : null; }
+// ---- what the gate passed up to the owner, from the team's real receipts
+function line(step, k) { return ((step.draft || "").match(new RegExp("^" + k + ":\\s*(.+)$", "m")) || [])[1] || ""; }
+function needsYou() {
+  const acts = D.activity || [], seen = new Set(), out = [];
+  for (const a of acts.filter(a => a.verdict === "YOU").reverse()) {
+    if (seen.has(a.task)) continue; seen.add(a.task);
+    const step = D.steps.find(s => s.id === a.record); if (!step) continue;
+    const m = (step.draft || "").split(/\n\s*Draft\s*\n/);
+    out.push({ step, reason: a.reason, push: /\bpush\b/i.test(a.reason || ""), message: m[1] ? m[1].trim() : null, label: line(step, "Label"), result: line(step, "Result"), risk: line(step, "Risk") });
+  }
+  return out.sort((x, y) => (y.push - x.push) || (x.step.due || "9").localeCompare(y.step.due || "9"));
+}
+function sendBtn(text) {
+  const b = h("button", { class: "btn p", type: "button" }, "Send");
+  b.onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Sent from your app"; return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; }, () => { b.textContent = "Select the text above to copy"; });
+  };
+  return b;
+}
+function wUrgent(n, plain) {
+  return h("section", { class: "card" + (plain ? "" : " urgent") }, plain ? null : h("span", { class: "tag" }, "Ready for your press"), h("h4", { style: plain ? "margin:0 0 8px;font-size:15px" : "" }, n.result ? first(n.result) : cut(n.step.title, 80)),
+    n.message ? h("div", { class: "msg" }, n.message) : null,
+    h("div", { class: "btns" }, n.message ? sendBtn(n.message) : null, h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details")));
+}
+function wNeeds(list) { return card("Needs you", listOr(list.slice(0, 3).map(n => actRow(n.result ? first(n.result) : cut(n.step.title, 70), "", n.step.due ? short(n.step.due) : "", n.step.due && n.step.due < today, () => go("todos", n.step.id))), "Nothing is blocked on you.")); }
+function wNextMeeting() { const m = upcoming()[0];
+  return m ? card("Next meeting", h("ul", { class: "act" }, actRow(m.title || "Meeting", m.place || "", short(m.on) + (m.at ? " " + m.at : ""), false, () => go("meetings", m.id))), h("button", { class: "more", type: "button", onclick: () => go("meetings", m.id) }, m.prep ? "Open prep" : "No prep yet"))
+           : h("section", { class: "card" }, h("h3", { style: "margin:0" }, "Next meeting"), h("p", { class: "hint", style: "margin:6px 0 0" }, "None in the next 7 days.")); }
+function wMust(skip, n = 3) { const rows = top5().filter(x => !skip.has(x.id)).slice(0, n);
+  return card("Next to do", listOr(rows.map((n, i) => stepRow(n, String(i + 1))), "Nothing urgent."), h("button", { class: "more", type: "button", onclick: () => go("todos") }, "All open to-dos")); }
+function wStatus() { const a = D.activity || []; if (!a.length) return null;
+  const last = {}; a.filter(x => x.verdict).forEach(x => last[x.task] = x.verdict);
+  const n = v => Object.values(last).filter(x => x === v).length, redo = a.filter(x => x.verdict === "REDO").length, f = (D.flags || []).length;
+  return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you, " + f + " warnings. See the team"); }
+
+// ---- ask
+let sampler = null, answerText = "", asking = false;
+function context() {
+  const B = buckets(), up = upcoming();
+  return { today, data_copied_at: D.taken_at,
+    needs_you: needsYou().map(n => ({ title: n.step.title, team_result: n.result, risk: n.risk, drafted_text: n.message, due: n.step.due, urgent: n.push, why: n.reason, team_label: n.label, drafted_message: !!n.message })),
+    top_todos: top5().map(n => ({ title: n.title, due: n.due, about: P[n.person]?.name })),
+    overdue_todos: D.steps.filter(s => s.due && s.due < today).length, open_todos: D.steps.length,
+    messages_to_send: B.send.slice(0, 15).map(n => ({ title: cut(n.title, 120), due: n.due, about: P[n.person]?.name })), messages_to_send_total: B.send.length,
+    decisions_waiting: B.decide.slice(0, 10).map(n => ({ title: cut(n.title, 120), due: n.due })),
+    going_cold: B.cold.slice(0, 15).map(p => ({ name: p.name, org: p.org, role: p.role, priority: p.priority, days_late: days(p.next_touch), why: p.why ? cut(p.why, 120) : undefined })), going_cold_total: B.cold.length,
+    waiting_on_me_3_days_plus: replies().me.map(p => ({ name: p.name, org: p.org, since: p.owed_since, draft_saved: p.draft_on })), no_answer_after_10_days: replies().them.map(p => ({ name: p.name, org: p.org, i_wrote: p.owed_since })), keep_in_touch_due: replies().touch.map(p => ({ name: p.name, org: p.org, every_days: p.kit, last_contact: lastSeen(p) })), thank_yous_owed: B.thanks.map(m => ({ meeting: m.title, on: m.on })),
+    meetings_next_7_days: up.map(m => ({ title: m.title, on: m.on, at: m.at, prep: m.prep ? cut(m.prep, 500) : null })),
+    last_meetings: D.meetings.slice(0, 4).map(m => ({ title: m.title, on: m.on, thank_you: m.thank_you })),
+    gates: gates().map(x => ({ goal: x.name, done: x.n, target: x.goal, by: x.by })),
+    targets_by_stage: D.orgs.filter(o => o.t_stage).reduce((a, o) => (a[o.t_stage] = (a[o.t_stage] || 0) + 1, a), {}),
+    team_activity: (D.activity || []).map(a => ({ unit: a.unit, did: a.summary, verdict: a.verdict, reason: a.reason, at: a.at })), warnings: D.flags || [] };
+}
+async function ask(qn) {
+  if (asking || !sampler || !qn.trim()) return; asking = true; answerText = "Thinking…"; paintAnswer();
+  const prompt = "You are the chief of staff for " + ((D.settings && D.settings.owner_name) || "the owner of this dashboard") + ", who works with a team of background agents. Answer their question from the DATA below and nothing else. If the data does not hold the answer, say so in one line and say what would be needed. Be direct: at most 5 short bullets starting with a dash, then one final line starting with 'Next:' giving the single best next action. Plain text, no markdown symbols other than the dashes, no preamble. Dates like 23 Dec. Today is " + today + ". The data is a copy of their CRM taken at data_copied_at.\n\nQUESTION: " + qn + "\n\nDATA:\n" + JSON.stringify(context());
+  try { const r = await sampler(prompt, { cache: false, onText: ({ text }) => { answerText = text; paintAnswer(); } }); answerText = r.text; }
+  catch (e) { answerText = e && e.code === "rate_limited" ? "Too many questions in a short time. Try again in a minute." : "I could not answer just now. Ask again, or ask in the project chat."; }
+  asking = false; paintAnswer();
+}
+function paintAnswer() { const el = $("answer"); if (el) el.textContent = answerText; }
+function wAsk() {
+  if (!sampler) return null;
+  const input = h("input", { type: "text", id: "askbox", placeholder: "Ask what's up", "aria-label": "Ask a question about your day, people or the team", autocomplete: "off" });
+  const form = h("form", {}, input, h("button", { class: "btn p", type: "submit" }, "Ask")); form.onsubmit = e => { e.preventDefault(); ask(input.value); };
+  const quick = ["What needs me right now?", "What changed since I last checked?", "Who is going cold that really matters?", "What is blocked because of me?"];
+  return h("section", { class: "card ask" }, form, h("div", { class: "quick" }, quick.map(t => h("button", { type: "button", onclick: () => { input.value = t; ask(t); } }, t))), h("div", { id: "answer", "aria-live": "polite" }, answerText));
+}
+function renderDash() {
+  const B = buckets(), el = $("dash");
+  const pick = k => { tile = tile === k ? null : k; renderDash(); };
+  const followCard = k => card(TITLES[k], listOr(bucketList(B, k), "Nothing here."));
+  const NY = needsYou(), urgent = NY.find(n => n.push), rest = NY.filter(n => n !== urgent), skip = new Set(NY.map(n => n.step.id));
+  const ready = NY.find(n => n.message);
+  if (view === "today") el.replaceChildren(h("div", { class: "col" }, wMust(skip), ready ? wUrgent(ready) : null, wDay(), wMomentum(), wDrawer(), wStatus()));
+  else if (view === "pipe") el.replaceChildren(h("div", { class: "col" }, wBoard(), wNet(), pickBar && pickBar.startsWith("role:") ? wDrawer() : null));
+  else if (view === "askv") el.replaceChildren(h("div", { class: "col" }, wAsk() || card("Ask", h("p", { class: "hint", style: "margin:0" }, "Asking is not available in this view. Ask in the project chat.")), wStatus()));
+  else { if (!pickBar && !defaulted) { defaulted = true; const m = momentum(); pickBar = (["me", "drafts", "them", "touch", "thanks"].map(k => m.find(r => r.k === k)).find(r => r && r.items.length) || {}).k || null; }
+  el.replaceChildren(h("div", { class: "dash2" },
+    h("div", { class: "col" }, h("div", { class: "two", style: "align-items:start" }, h("div", { class: "col" }, wMust(skip, 5), wMomentum()), h("div", { class: "col" }, wAsk(), ready ? wUrgent(ready) : null, wDay(), wNet())), wBoard()),
+    h("div", { class: "col side" }, wDrawer() || card("Details", h("p", { class: "hint", style: "margin:0" }, "Press any bar on the left. The people behind it, or the message to send, open here.")), wStatus()))); }
+  grow();
+}
+function render() {
+  if (PHONE() && view === "dashboard") view = "today"; if (!PHONE() && ["today", "pipe", "askv"].includes(view)) view = "dashboard";
+  document.body.classList.toggle("team", view === "team"); document.body.classList.toggle("dash", DASH.includes(view));
+  const tab = (k, label, extra) => h("a", { href: "#" + k, "aria-current": k === view ? "page" : "false" }, label, extra ? h("span", {}, extra) : null);
+  $("nav").replaceChildren(tab("dashboard", "Dashboard"), ...Object.entries(VIEWS).map(([k, v]) => tab(k, v.label, String(k === "people" ? D.people.length : k === "companies" ? D.orgs.length : k === "todos" ? D.steps.length : D.meetings.length))), tab("team", "Team", "preview"));
+  $("tabbar").replaceChildren(...TABS.map(([k, label]) => tab(k, label)));
+  if (view === "team") return;
+  if (DASH.includes(view)) { renderDash(); return; }
+  $("chips").replaceChildren(...VIEWS[view].chips.map(c => h("button", { type: "button", "aria-pressed": String(c === chip), onclick: () => { chip = c; render(); } }, nice(c))));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = VIEWS[view].rows().filter(r => { const t = r.text.toLowerCase(); return words.every(w => t.includes(w)); });
+  let last = null; const items = [];
+  for (const r of rows) {
+    if (r.group && r.group !== last) { items.push(h("li", { class: "group" }, r.group)); last = r.group; }
+    items.push(h("li", { class: r.id === sel ? "sel" : "", tabindex: "0", onclick: () => open(r.id), onkeydown: e => { if (e.key === "Enter") open(r.id); } },
+      h("span", { class: "t" }, r.t), h("span", { class: "r" + (r.late ? " late" : "") }, r.r), r.s ? h("span", { class: "s" }, r.s) : null));
+  }
+  $("list").replaceChildren(...(items.length ? items : [h("li", { class: "group" }, "Nothing matches")]));
+  if (!sel && rows.length && !PHONE()) sel = rows[0].id, render(); else detail();
+}
+function open(id) { sel = id; document.body.classList.add("open"); render(); $("detail").scrollTop = 0; }
+const pill = (t, c) => t ? h("span", { class: "pill " + (c || "") }, nice(String(t))) : null;
+const sect = (title, node) => node ? [h("h3", {}, title), node] : [];
+const block = t => t ? h("div", { class: "block" }, t) : null;
+const rowsOf = arr => arr.length ? h("ul", { class: "rows" }, arr) : null;
+const plink = id => P[id] ? h("button", { class: "lk", type: "button", onclick: () => go("people", id) }, P[id].name) : null;
+
+function detail() {
+  const b = $("body"); let n = [];
+  if (!sel) { b.replaceChildren(h("p", { class: "empty" }, "Choose a row on the left.")); return; }
+  if (view === "people") { const p = P[sel]; if (!p) return;
+    const steps = D.steps.filter(s => s.person === p.id), meets = D.meetings.filter(m => (m.who || []).includes(p.id));
+    const links = (D.links || []).filter(l => l.a === p.id || l.b === p.id), notes = (D.pnotes || []).filter(x => x.person === p.id);
+    const org = D.orgs.find(o => o.name === p.org);
+    n = [h("h2", {}, p.name), h("div", { class: "sub" }, [p.title, org ? h("button", { class: "lk", type: "button", onclick: () => go("companies", org.id) }, p.org) : p.org].filter(Boolean).flatMap((x, i) => i ? [" · ", x] : [x])),
+      h("div", { class: "pills" }, pill(p.role, "a"), pill(p.stage), pill(p.lane), p.priority ? pill("priority " + p.priority) : null, p.next_touch && p.next_touch < today ? pill("touch overdue", "b") : null),
+      h("dl", {}, ...[["Next touch", fmt(p.next_touch)], ["Last contact", fmt(p.last)], ["Met on", fmt(p.met_on)], ["Email", p.email], ["Phone", p.phone], ["City", p.city], ["Region", p.region], ["Language", p.language], ["Funding role", p.funding_role], ["Likely to invest", p.invest_likely]].filter(x => x[1]).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]),
+        ...(p.linkedin ? [h("dt", {}, "LinkedIn"), h("dd", {}, h("a", { class: "lk", href: p.linkedin }, "Open profile"))] : [])),
+      ...sect("In brief", block(p.fact_card)), ...sect("Why they matter", block(p.why)), ...sect("How they can help", block(p.helps)),
+      ...sect("Open next steps", rowsOf(steps.map(s => h("li", {}, s.title, h("small", { class: s.due && s.due < today ? "late" : "" }, s.due ? fmt(s.due) : ""))))),
+      ...sect("Network", rowsOf(links.map(l => h("li", {}, plink(l.a === p.id ? l.b : l.a), h("small", {}, l.a === p.id ? "introduced by this person" : nice(l.kind) + " this person"), l.note ? h("div", { class: "s" }, l.note) : null)))),
+      ...sect("Meetings", rowsOf(meets.map(m => h("li", {}, h("button", { class: "lk", type: "button", onclick: () => go("meetings", m.id) }, m.title || "Meeting"), h("small", {}, fmt(m.on)))))),
+      ...sect("Things learned", rowsOf(notes.map(x => h("li", {}, x.body, h("small", {}, x.category + " · " + fmt(x.on)))))),
+      ...sect("Notes", block(p.notes))];
+  } else if (view === "companies") { const o = O[sel]; if (!o) return;
+    const ppl = D.people.filter(p => p.org === o.name), steps = D.steps.filter(s => s.org === o.id);
+    n = [h("h2", {}, o.name), h("div", { class: "sub" }, [o.sector, o.city, o.region].filter(Boolean).join(" · ")),
+      h("div", { class: "pills" }, pill(o.kind, "a"), o.t_stage ? pill("target: " + o.t_stage) : null, o.employees ? pill(o.employees + " staff") : null),
+      o.website ? h("p", {}, h("a", { class: "lk", href: o.website }, "Open website")) : null,
+      ...sect("People here", rowsOf(ppl.map(p => h("li", {}, plink(p.id), h("small", {}, p.title || ""))))),
+      ...sect("Open next steps", rowsOf(steps.map(s => h("li", {}, s.title, h("small", { class: s.due && s.due < today ? "late" : "" }, s.due ? fmt(s.due) : ""))))),
+      ...sect("Why it was passed", block(o.t_pass)), ...sect("Notes", block(o.notes))];
+  } else if (view === "todos") { const s = D.steps.find(x => x.id === sel); if (!s) return;
+    n = [h("h2", {}, s.title), h("div", { class: "pills" }, s.due ? pill((s.due < today ? "overdue since " : "due ") + fmt(s.due), s.due < today ? "b" : "") : pill("no date"), s.priority ? pill("priority " + s.priority, s.priority === 1 ? "a" : "") : null, pill(s.lane)),
+      s.person && P[s.person] ? h("p", {}, "About ", plink(s.person)) : null,
+      s.org && O[s.org] ? h("p", {}, "Company: ", h("button", { class: "lk", type: "button", onclick: () => go("companies", s.org) }, O[s.org].name)) : null,
+      ...sect("Details", block(s.detail))];
+  } else { const m = M[sel]; if (!m) return;
+    const fu = D.commitments.filter(c => c.meeting === m.id);
+    n = [h("h2", {}, m.title || "Meeting"), h("div", { class: "sub" }, [fmt(m.on), m.at, m.place].filter(Boolean).join(" · ")),
+      h("div", { class: "pills" }, pill(m.lane), pill("thank-you: " + nice(m.thank_you), m.thank_you === "to_draft" ? "b" : "")),
+      ...sect("Who was there", rowsOf((m.who || []).map(id => h("li", {}, plink(id))))),
+      ...sect("Follow-ups to check", rowsOf(fu.map(c => h("li", {}, c.what, h("small", {}, nice(c.status)))))),
+      ...sect("Prep", block(m.prep)), ...sect("Notes", block(m.notes)), ...sect("Debrief", block(m.debrief)), ...sect("Outputs", block(m.outputs))];
+  }
+  b.replaceChildren(...n.filter(Boolean));
+}
+$("q").oninput = e => { q = e.target.value; sel = null; render(); };
+$("back").onclick = () => { if (PHONE() && prev) go(prev); else document.body.classList.remove("open"); };
+addEventListener("hashchange", () => { const v = location.hash.slice(1); if ((VIEWS[v] || v === "team" || DASH.includes(v)) && v !== view) go(v); });
+addEventListener("resize", () => { if (D) render(); });
+window.claude?.use("sample").then(fn => { sampler = fn; if (D && DASH.includes(view)) render(); });
+(window.CRM_READY = loadCRM()).then(d => {
+  D = d; for (const k of ["people", "orgs", "steps", "meetings", "commitments", "links", "pnotes", "activity", "flags"]) D[k] = D[k] || [];
+  D.people.forEach(p => P[p.id] = p); D.orgs.forEach(o => O[o.id] = o); D.meetings.forEach(m => M[m.id] = m);
+  const late = D.steps.filter(s => s.due && s.due < today).length;
+  $("stamp").textContent = "Updated " + new Date(D.taken_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const v = location.hash.slice(1); view = VIEWS[v] || v === "team" || DASH.includes(v) ? v : home(); render();
+}).catch(e => { $("stamp").textContent = (e && e.message) || "The data did not load. Reload the page."; });
+</script>
+</body>
+</html>
