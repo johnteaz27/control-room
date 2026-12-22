@@ -78,3 +78,6 @@ window.talk = {
   list: async step => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_chat_list", { p_step: step }, s.access_token); if (!r.ok) throw new Error("list"); return r.json(); },
   event: async (step, text) => { const s = await session(); return sbFetch("/rest/v1/rpc/app_chat_send", { p_step: step, p_text: text, p_role: "event" }, s.access_token); },
 };
+
+// Where a drafted message goes out (app_set_channel in crm-db/app.sql).
+window.setChannel = async (id, channel) => { const s = await session(); return sbFetch("/rest/v1/rpc/app_set_channel", { p_step: id, p_channel: channel }, s.access_token); };

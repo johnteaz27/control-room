@@ -112,6 +112,9 @@ ul.act .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:
 .btn{text-decoration:none;display:inline-block;font:inherit;font-size:14px;font-weight:500;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 .btn.p{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 .ask form{display:flex;gap:8px}
+.chan{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px;font-size:13px;color:var(--muted)}
+.chan .chips{flex-wrap:nowrap}
+.chan .chips button{font-size:13px;padding:5px 9px;white-space:nowrap}
 .amend{margin-top:10px}
 .amend form{display:flex;flex-direction:column;gap:8px}
 .amend textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.4;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;min-height:84px}
@@ -205,8 +208,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=fc9f6a39a8"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="fc9f6a39a8"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=1cc0ec70e4"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="1cc0ec70e4"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -437,11 +440,32 @@ function needsYou() {
   }
   return out.sort((x, y) => (y.push - x.push) || (x.step.due || "9").localeCompare(y.step.due || "9"));
 }
+// ---- where a drafted message goes out. The app never sends: Send opens the chosen app with the text (and the
+// person, when the CRM has their number or address) already filled in, and the last tap happens there.
+const CH = { whatsapp: "WhatsApp", imessage: "iMessage", gmail: "Gmail", outlook: "Outlook" };
+function sendLink(channel, text, person) {
+  const e = encodeURIComponent, mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+  const phone = ((person && person.phone) || "").replace(/[^\d+]/g, ""), email = (person && person.email) || "";
+  if (channel === "whatsapp") return (mobile ? "whatsapp://send?" : "https://web.whatsapp.com/send?") + (phone ? "phone=" + phone.replace("+", "") + "&" : "") + "text=" + e(text);
+  if (channel === "imessage") return "sms:" + phone + "&body=" + e(text);
+  if (channel === "gmail") return mobile ? "googlegmail://co?to=" + e(email) + "&body=" + e(text) : "https://mail.google.com/mail/?view=cm&fs=1&to=" + e(email) + "&body=" + e(text);
+  if (channel === "outlook") return mobile ? "ms-outlook://compose?to=" + e(email) + "&body=" + e(text) : "https://outlook.office.com/mail/deeplink/compose?to=" + e(email) + "&body=" + e(text);
+  return null;
+}
+function channelRow(n) {
+  if (!n.message) return null;
+  return h("div", { class: "chan" }, h("span", {}, "Goes through"), h("div", { class: "chips", role: "group", "aria-label": "Where this message goes" }, Object.keys(CH).map(c => h("button", { type: "button", "aria-pressed": String(n.step.channel === c),
+    onclick: () => { n.step.channel = n.step.channel === c ? null : c; if (window.setChannel) window.setChannel(n.step.id, n.step.channel || "").catch(() => {}); render(); } }, (n.step.channel === c ? "\u2713 " : "") + CH[c]))));
+}
 function sendBtn(text, step) {
-  const b = h("button", { class: "btn p", type: "button" }, "Send");
+  const ch = step && CH[step.channel] ? step.channel : null;
+  const b = h("button", { class: "btn p", type: "button" }, ch ? "Send with " + CH[ch] : "Send");
   // What he does with a draft is part of the record the agents learn from.
   const note = t => { if (step && window.talk) window.talk.event(step.id, t).catch(() => {}); };
   b.onclick = async () => {
+    if (ch) { const url = sendLink(ch, text, P[step.person]); note("He pressed Send with " + CH[ch] + " on this version: accepted.");
+      if (/^https:/.test(url)) window.open(url, "_blank", "noopener"); else location.href = url;
+      b.textContent = "Opened in " + CH[ch] + ". Send it there."; return; }
     if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Sent from your app"; note("He pressed Send and shared this version from his phone: accepted."); return; } catch (e) { if (e && e.name === "AbortError") return; } }
     navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; note("He pressed Send and copied this version to send it: accepted."); }, () => { b.textContent = "Select the text above to copy"; });
   };
@@ -450,6 +474,7 @@ function sendBtn(text, step) {
 function wUrgent(n, plain) {
   return h("section", { class: "card" + (plain ? "" : " urgent") }, plain ? null : h("span", { class: "tag" }, "Ready for your press"), h("h4", { style: plain ? "margin:0 0 8px;font-size:15px" : "" }, n.result ? first(n.result) : cut(n.step.title, 80)),
     n.message ? h("div", { class: "msg" }, n.message) : null,
+    channelRow(n),
     h("div", { class: "btns" }, n.message ? sendBtn(n.message, n.step) : null,
       n.message && sampler ? h("button", { class: "btn", type: "button", "aria-expanded": String(amendOpen === n.step.id), onclick: () => { amendOpen = amendOpen === n.step.id ? null : n.step.id; amendNote = ""; render();
         // Show where the conversation with Claude about this draft stands, so a reload loses nothing.
