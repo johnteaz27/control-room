@@ -109,7 +109,7 @@ ul.act .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:
 .urgent p{margin:0 0 10px;font-size:14px;color:var(--muted)}
 .msg{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14.5px;white-space:pre-wrap;margin-bottom:10px}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
-.btn{font:inherit;font-size:14px;font-weight:500;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn{text-decoration:none;display:inline-block;font:inherit;font-size:14px;font-weight:500;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 .btn.p{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 .ask form{display:flex;gap:8px}
 .amend{margin-top:10px}
@@ -206,8 +206,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=6c97d55ed7"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="6c97d55ed7"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=5308813ccb"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="5308813ccb"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -451,9 +451,12 @@ function wUrgent(n, plain) {
     n.message ? h("div", { class: "msg" }, n.message) : null,
     h("div", { class: "btns" }, n.message ? sendBtn(n.message) : null,
       n.message && sampler ? h("button", { class: "btn", type: "button", "aria-expanded": String(amendOpen === n.step.id), onclick: () => { amendOpen = amendOpen === n.step.id ? null : n.step.id; amendNote = ""; render(); } }, "Change") : null,
-      h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details")),
+      h("button", { class: "btn", type: "button", onclick: () => go("todos", n.step.id) }, "Details"),
+      talkLink()),
     amendBox(n));
 }
+// Opens the owner's Claude project chat, where Claude has the mailbox and the full context. The address comes from the data, not the code.
+function talkLink() { const u = D.settings && D.settings.claude_url; return u && window.saveDraft ? h("a", { class: "btn", href: u, target: "_blank", rel: "noopener" }, "Talk to Claude") : null; }
 // ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
 let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null, amendAsk = null;
 function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
@@ -550,7 +553,7 @@ function wAsk() {
   const input = h("input", { type: "text", id: "askbox", placeholder: "Ask what's up", "aria-label": "Ask a question about your day, people or the team", autocomplete: "off" });
   const form = h("form", {}, input, h("button", { class: "btn p", type: "submit" }, "Ask")); form.onsubmit = e => { e.preventDefault(); ask(input.value); };
   const quick = ["What needs me right now?", "What changed since I last checked?", "Who is going cold that really matters?", "What is blocked because of me?"];
-  return h("section", { class: "card ask" }, form, h("div", { class: "quick" }, quick.map(t => h("button", { type: "button", onclick: () => { input.value = t; ask(t); } }, t))), h("div", { id: "answer", "aria-live": "polite" }, answerText));
+  return h("section", { class: "card ask" }, form, h("div", { class: "quick" }, quick.map(t => h("button", { type: "button", onclick: () => { input.value = t; ask(t); } }, t))), h("div", { id: "answer", "aria-live": "polite" }, answerText), talkLink() ? h("div", { class: "btns", style: "margin-top:10px" }, talkLink()) : null);
 }
 function renderDash() {
   const B = buckets(), el = $("dash");
