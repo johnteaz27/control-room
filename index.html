@@ -206,8 +206,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=5f4c1298b1"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="5f4c1298b1"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=0dc552108e"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="0dc552108e"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -458,17 +458,25 @@ function wUrgent(n, plain) {
 let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null;
 function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
 async function amend(n, what) {
-  if (amendBusy || !sampler || !what.trim()) return; amendBusy = true; amendNote = "Rewriting…"; render();
-  const prompt = "Rewrite the MESSAGE below the way its author asks in CHANGE. Reply with the new message text only, ready to send: no comment, no quotation marks around it, no subject line. Keep every fact the author does not ask to change and invent none. CHANGE may come from speech recognition, so read past small transcription errors.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nMESSAGE:\n" + n.message + "\n\nCHANGE:\n" + what.trim();
+  if (amendBusy || !sampler || !what.trim()) return; amendBusy = true; amendNote = "The communications agent is rewriting, then the gate checks it. About half a minute…"; render();
+  const who = P[n.step.person], notes = who ? (D.pnotes || []).filter(x => x.person === who.id).slice(0, 8).map(x => x.on + " " + cut(x.body || "", 240)) : [];
+  const about = { task: n.step.title, detail: n.step.detail, due: n.step.due, team_report: (n.step.draft || "").split(/\n\s*Draft\s*\n/)[0], recipient: who ? { name: who.name, org: who.org, title: who.title, role: who.role, language: who.language, city: who.city, fact_card: who.fact_card, why_they_matter: who.why, notes: who.notes, last_email_from_them: who.inb, last_email_from_me: who.outb, recent_notes: notes } : "not linked to a person in the CRM; infer from the message" };
+  const prompt = "You are the author's ghostwriter. The author is " + ((D.settings && D.settings.owner_name) || "the owner") + ". Below is a MESSAGE drafted for them to send, the SITUATION behind it, and a CHANGE they just asked for out loud.\n\nCHANGE is an instruction about what they want, not text to paste in. Work out the intent, then write the whole message again the way they would write it themselves to this person: natural, specific, in their voice, in the language of the current message unless they ask to switch. If they dictate content to add, express it in their voice and fit it into the flow. If they ask for a tone or length, apply it to the whole message. CHANGE may contain speech recognition errors; read past them, and use SITUATION to get names and facts right. Keep every fact they did not ask to change and never invent a fact, a date or a promise. If CHANGE is too unclear to act on, reply with one line starting with QUESTION: and ask what they mean.\n\nReply with the message text only, ready to send. No comment, no quotation marks around it, no subject line.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nCHANGE:\n" + what.trim() + "\n\nMESSAGE:\n" + n.message + "\n\nDATA:\n" + JSON.stringify({ today, situation: about });
   try {
+    window.askJob = { kind: "change", unit: "communications", step: n.step.id };
     const r = await sampler(prompt, { cache: false }), text = (r.text || "").trim();
     if (!text) throw new Error("empty");
+    if (/^QUESTION:/i.test(text)) { amendNote = text.replace(/^QUESTION:\s*/i, ""); amendBusy = false; render(); return; }
     amendPrev = { id: n.step.id, text: n.message };
     const saved = await setDraft(n.step, text).catch(() => false);
-    amendNote = saved === false ? "Rewritten here, but it could not be saved. Send it now or it will be lost on reload." : "Rewritten. Read it, then press Send.";
+    amendNote = saved === false ? "Rewritten here, but it could not be saved. Send it now or it will be lost on reload." : trailLine(r.trail) + " Read it, then press Send.";
   } catch (e) { amendNote = e && e.code === "rate_limited" ? "Too many requests. Try again in a minute." : "I could not rewrite it just now. Try again."; }
   amendBusy = false; render();
 }
+// Who worked on it, when the request went through the team (the app). Inside Claude there is no trail.
+function trailLine(t) { if (!t || !t.length) return "Rewritten.";
+  const g = t.find(x => x.unit === "gate"), w = t[0].unit;
+  return "Rewritten by the " + w + " agent" + (g ? g.verdict === "REDO" ? ", sent back once by the gate and redone." : " and passed by the gate." : "."); }
 function amendBox(n) {
   if (amendOpen !== n.step.id || !n.message || !sampler) return null;
   const input = h("input", { type: "text", placeholder: "Say or type what to change", "aria-label": "What to change in this message", autocomplete: "off" });
@@ -515,11 +523,17 @@ function context() {
     last_meetings: D.meetings.slice(0, 4).map(m => ({ title: m.title, on: m.on, thank_you: m.thank_you })),
     gates: gates().map(x => ({ goal: x.name, done: x.n, target: x.goal, by: x.by })),
     targets_by_stage: D.orgs.filter(o => o.t_stage).reduce((a, o) => (a[o.t_stage] = (a[o.t_stage] || 0) + 1, a), {}),
+    all_open_todos: D.steps.map(n => ({ title: cut(n.title, 160), due: n.due, priority: n.priority, lane: n.lane, about: P[n.person]?.name || O[n.org]?.name })),
+    people: D.people.map(p => ({ name: p.name, org: p.org, title: p.title, role: p.role, priority: p.priority, stage: p.stage, city: p.city, met: p.met_on, last_email_from_them: p.inb, last_email_from_me: p.outb, reply_owed_by: p.owed, owed_since: p.owed_since, why: p.why ? cut(p.why, 200) : undefined, helps_with: p.helps ? cut(p.helps, 160) : undefined })),
+    meetings_past: D.meetings.filter(m => m.on < today).slice(0, 25).map(m => ({ title: m.title, on: m.on, notes: m.debrief ? cut(m.debrief, 400) : m.notes ? cut(m.notes, 400) : undefined, thank_you: m.thank_you })),
+    promises: (D.commitments || []).map(c => ({ what: cut(c.what || "", 160), status: c.status, made_on: c.made_on, direction: c.direction })),
+    calendar_next_14_days: D.calendar || [],
     team_activity: (D.activity || []).map(a => ({ unit: a.unit, did: a.summary, verdict: a.verdict, reason: a.reason, at: a.at })), warnings: D.flags || [] };
 }
 async function ask(qn) {
   if (asking || !sampler || !qn.trim()) return; asking = true; answerText = "Thinking…"; paintAnswer();
-  const prompt = "You are the chief of staff for " + ((D.settings && D.settings.owner_name) || "the owner of this dashboard") + ", who works with a team of background agents. Answer their question from the DATA below and nothing else. If the data does not hold the answer, say so in one line and say what would be needed. Be direct: at most 5 short bullets starting with a dash, then one final line starting with 'Next:' giving the single best next action. Plain text, no markdown symbols other than the dashes, no preamble. Dates like 23 Dec. Today is " + today + ". The data is a copy of their CRM taken at data_copied_at.\n\nQUESTION: " + qn + "\n\nDATA:\n" + JSON.stringify(context());
+  const prompt = "You are the chief of staff for " + ((D.settings && D.settings.owner_name) || "the owner of this dashboard") + ". You know their whole picture from the DATA and you think for them, the way a sharp colleague would in conversation. Answer the QUESTION directly and with judgment: lead with the answer, then the reasons that matter, naming people, dates and the specific thing to do. Connect things across the data when it helps (a to-do that belongs to a meeting, a person owed a reply who also matters for a decision). Give a recommendation when one is called for and say why. If the data does not hold something, say what is missing in one line and still give your best view from what is there. Length follows the question: a few lines for a simple one, a short structured answer for a broad one. Plain text only, no markdown symbols; use short lines starting with a dash for lists. No em dashes. Dates like 23 Dec. The email dates in DATA come from email only, so calls and chat apps are not in them. Today is " + today + ".\n\nQUESTION: " + qn + "\n\nDATA:\n" + JSON.stringify(context());
+  window.askJob = { kind: "ask" };
   try { const r = await sampler(prompt, { cache: false, onText: ({ text }) => { answerText = text; paintAnswer(); } }); answerText = r.text; }
   catch (e) { answerText = e && e.code === "rate_limited" ? "Too many questions in a short time. Try again in a minute." : "I could not answer just now. Ask again, or ask in the project chat."; }
   asking = false; paintAnswer();

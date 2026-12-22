@@ -58,9 +58,9 @@ window.claude = window.claude || { use: async name => name !== "sample" ? null :
   const s = await session();
   const r = await fetch(SB.url + "/functions/v1/ask", { method: "POST",
     headers: { apikey: SB.key, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }) });
+    body: JSON.stringify(Object.assign((i => i < 0 ? { prompt } : { prompt: prompt.slice(0, i), context: prompt.slice(i + 8) })(prompt.indexOf("\n\nDATA:\n")), { job: window.askJob })) });
   const d = await r.json().catch(() => ({}));
-  if (r.ok && d.text) return { text: d.text };
+  if (r.ok && d.text) return { text: d.text, trail: d.trail };
   if (d.error === "no_key" || d.error === "bad_key") return { text: "Ask is not switched on yet. The model key is missing or not accepted." };
   throw Object.assign(new Error(d.error || "failed"), { code: r.status === 429 ? "rate_limited" : d.error });
 } };
