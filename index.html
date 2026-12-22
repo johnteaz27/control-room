@@ -206,8 +206,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=cd67c39173"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="cd67c39173"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=6c97d55ed7"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="6c97d55ed7"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -455,21 +455,24 @@ function wUrgent(n, plain) {
     amendBox(n));
 }
 // ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
-let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null;
+let amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null, amendAsk = null;
 function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
 async function amend(n, what) {
-  if (amendBusy || !sampler || !what.trim()) return; amendBusy = true; amendNote = "The communications agent is rewriting, then the gate checks it. About half a minute…"; render();
+  if (amendBusy || !sampler || !what.trim()) return; amendBusy = true;
+  // If the agent asked a question last time, this is the answer: send both, so it has the whole exchange.
+  const said = amendAsk && amendAsk.id === n.step.id ? amendAsk.said + "\nThe agent asked: " + amendAsk.question + "\nThe author answered: " + what.trim() : what.trim(); amendNote = "The communications agent is rewriting, then the gate checks it. About half a minute…"; render();
   const who = P[n.step.person], notes = who ? (D.pnotes || []).filter(x => x.person === who.id).slice(0, 8).map(x => x.on + " " + cut(x.body || "", 240)) : [];
   const about = { task: n.step.title, detail: n.step.detail, due: n.step.due, team_report: (n.step.draft || "").split(/\n\s*Draft\s*\n/)[0], recipient: who ? { name: who.name, org: who.org, title: who.title, role: who.role, language: who.language, city: who.city, fact_card: who.fact_card, why_they_matter: who.why, notes: who.notes, last_email_from_them: who.inb, last_email_from_me: who.outb, recent_notes: notes } : "not linked to a person in the CRM; infer from the message" };
-  const prompt = "You are the author's ghostwriter. The author is " + ((D.settings && D.settings.owner_name) || "the owner") + ". Below is a MESSAGE drafted for them to send, the SITUATION behind it, and a CHANGE they just asked for out loud.\n\nCHANGE is an instruction about what they want, not text to paste in. Work out the intent, then write the whole message again the way they would write it themselves to this person: natural, specific, in their voice, in the language of the current message unless they ask to switch. If they dictate content to add, express it in their voice and fit it into the flow. If they ask for a tone or length, apply it to the whole message. CHANGE may contain speech recognition errors; read past them, and use SITUATION to get names and facts right. Keep every fact they did not ask to change and never invent a fact, a date or a promise. If CHANGE is too unclear to act on, reply with one line starting with QUESTION: and ask what they mean.\n\nReply with the message text only, ready to send. No comment, no quotation marks around it, no subject line.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nCHANGE:\n" + what.trim() + "\n\nMESSAGE:\n" + n.message + "\n\nDATA:\n" + JSON.stringify({ today, situation: about });
+  const prompt = "You are the author's ghostwriter. The author is " + ((D.settings && D.settings.owner_name) || "the owner") + ". Below is a MESSAGE drafted for them to send, the SITUATION behind it, and a CHANGE they just asked for out loud.\n\nCHANGE is an instruction about what they want, not text to paste in. Work out the intent, then write the whole message again the way they would write it themselves to this person: natural, specific, in their voice, in the language of the current message unless they ask to switch. If they dictate content to add, express it in their voice and fit it into the flow. If they ask for a tone or length, apply it to the whole message. CHANGE may contain speech recognition errors; read past them, and use SITUATION to get names and facts right. Keep every fact they did not ask to change and never invent a fact, a date or a promise. Before writing, check that you can do it well. Reply with one line starting with QUESTION: and nothing else, leaving the message untouched, when: CHANGE is too unclear or looks like a broken transcription; or it needs a fact that is not in MESSAGE or DATA (a flight, a time, an address, a number), in which case say exactly which fact is missing and that you can only see the CRM from here, not the mailbox; or following it would turn the message into something that no longer makes sense to send to this recipient. Never fill a gap with a placeholder or an apology.\n\nReply with the message text only, ready to send. No comment, no quotation marks around it, no subject line.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nCHANGE:\n" + said + "\n\nMESSAGE:\n" + n.message + "\n\nDATA:\n" + JSON.stringify({ today, situation: about });
   try {
     window.askJob = { kind: "change", unit: "communications", step: n.step.id };
     const r = await sampler(prompt, { cache: false }), text = (r.text || "").trim();
     if (!text) throw new Error("empty");
-    if (/^QUESTION:/i.test(text)) { amendNote = text.replace(/^QUESTION:\s*/i, ""); amendBusy = false; render(); return; }
+    if (/^QUESTION:/i.test(text)) { const qn = text.replace(/^QUESTION:\s*/i, ""); amendAsk = { id: n.step.id, said: said, question: qn }; amendNote = "The draft is unchanged. " + qn + " Answer below."; amendBusy = false; render(); return; }
+    amendAsk = null;
     amendPrev = { id: n.step.id, text: n.message };
     const saved = await setDraft(n.step, text).catch(() => false);
-    amendNote = saved === false ? "Rewritten here, but it could not be saved. Send it now or it will be lost on reload." : trailLine(r.trail) + " Read it, then press Send.";
+    amendNote = saved === false ? "Rewritten here, but it could not be saved. Send it now or it will be lost on reload." : "Heard: \u201c" + cut(what.trim(), 140) + "\u201d. " + trailLine(r.trail) + " Read it, then press Send.";
   } catch (e) { amendNote = e && e.code === "rate_limited" ? "Too many requests. Try again in a minute." : "I could not rewrite it just now. Try again."; }
   amendBusy = false; render();
 }
