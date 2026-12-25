@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Connect</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<!-- The page behind "Connect" in Claude: the owner lets one program in, or takes that back. The host's login service does the
+     rest (codes, tokens). What a connected program may do is decided in the database (crm-db/staged/2026-12-25-connect.sql). -->
+<style>
+:root{--bg:#f3f4f1;--panel:#fff;--ink:#18211f;--muted:#5d6a66;--line:#d5dad6;--accent:#0b6e63}
+@media (prefers-color-scheme:dark){:root{--bg:#101614;--panel:#18211f;--ink:#e8edea;--muted:#9aa8a3;--line:#2b3733;--accent:#2fa394}}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;padding:max(40px,env(safe-area-inset-top)) 22px 40px}
+h1{font-size:28px;line-height:1.15;margin:0 0 14px} p{margin:0 0 12px} ul{margin:0 0 16px;padding-left:20px} li{margin:0 0 6px}
+.quiet{color:var(--muted);font-size:15px} .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+button{font:inherit;font-weight:600;width:100%;min-height:50px;border-radius:12px;border:1px solid transparent;background:var(--accent);color:#fff;cursor:pointer;margin:0 0 10px}
+a{color:var(--accent)} button.plain{background:none;color:var(--ink);border-color:var(--line);font-weight:500} button:disabled{opacity:.5;cursor:default}
+#signin{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#signin form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px} #signin h2,#signin p{margin:0}
+#signin label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+#signin input{font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)} #signin #si-new{display:none}
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+<main id="m" aria-live="polite"><p class="quiet">One moment…</p></main>
+<script>
+const CLAUDE = "https://claude.ai/api/mcp/auth_callback";      // the only address an answer may go to
+const WATCH = "Hourly watch", id = new URLSearchParams(location.search).get("authorization_id");
+const el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text }, more || {});
+const quiet = text => el("p", text, { className: "quiet" }), note = el("p", "", { className: "quiet", role: "status" });
+const show = (...parts) => { note.textContent = ""; document.getElementById("m").replaceChildren(...parts, note); };
+const see = () => el("a", "See what is connected", { href: "connect.html" });
+// Two places are asked: the login service lets a program in, the database decides on every call. Neither may leave him waiting for ever.
+const LATE = 20000, late = () => new Promise((_, no) => setTimeout(() => no(new Error("no answer")), LATE));
+const ask = async (path, method, body, again) => {
+  const s = await (saved() ? Promise.race([session(), late()]) : session());      // without a saved sign-in he is typing: no hurry
+  const r = await fetch(SB.url + path, { method, headers: { apikey: SB.key, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(LATE) });
+  if ((r.status === 401 || r.status === 403) && !again) { localStorage.removeItem(KEY); return ask(path, method, body, true); }      // the sign-in kept here has ended
+  return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
+};
+const login = (method, path, body) => ask("/auth/v1/" + path, method, body);
+// What stands: asked of the database, which knows it whatever the login service answers. With a number it ends that program first.
+// An answer in a form that is not known is no answer: nothing is ever taken for "none".
+const word = x => typeof x === "string", day = x => word(x) && /^\d{4}-\d\d-\d\dT/.test(x) && !isNaN(Date.parse(x)) && new Date(x.slice(0, 10) + "T00:00:00Z").toISOString().slice(0, 10) === x.slice(0, 10);
+const number = x => word(x) && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x), count = x => Number.isSafeInteger(x) && x >= 0;
+const known = d => (d.watch === null || number(d.watch)) && Array.isArray(d.programs) && d.programs.every(p => p && number(p.id) && (p.name === null || word(p.name))
+  && (p.allowed === true ? day(p.since) : p.allowed === false && p.since === null) && count(p.connections) && count(p.coming));
+const stands = async end => {
+  const r = await ask("/rest/v1/rpc/" + (end ? "app_program_end" : "app_programs"), "POST", end ? { p_program: end } : {});
+  if (!r.ok || !r.d || !known(r.d)) throw new Error("no clear answer"); return r.d; };
+// A button that never goes dead: while its request is away all are shut, and if no answer comes it says so and opens them again.
+const button = (text, plain, job) => { const b = el("button", text, { className: plain ? "plain" : "" }); b.onclick = async () => {
+  const all = document.querySelectorAll("button"); all.forEach(x => x.disabled = true); note.textContent = "One moment…";
+  try { await job(); } catch { note.textContent = "No answer came. Check your reception and press again."; all.forEach(x => x.disabled = false); } }; return b; };
+const stop = why => show(el("h1", "Nothing was allowed"), el("p", why), quiet("If you let it in before, that still stands."), see());
+const go = url => { if (url && url.split("?")[0] === CLAUDE) location.replace(url); else stop("This answer would have gone to an address I do not know."); };
+const onlyIf = () => quiet("Press Allow only if you have just pressed Connect in Claude yourself.");
+
+async function request() {
+  // A program is known by its number, never by the name it gives itself. What stands already is asked first: when the login
+  // service finds an earlier yes it answers at once and no longer says for whom.
+  const { watch, programs } = await stands(), yes = programs.filter(p => p.allowed);
+  const r = await login("GET", "oauth/authorizations/" + encodeURIComponent(id));
+  if (r.ok && r.d.redirect_url) return watch && yes.length === 1 && yes[0].id === watch ? again(r.d.redirect_url) : stop("I cannot tell which program is asking. Take back what you do not know, then press Connect in Claude once more.");
+  if (!r.ok) return stop(r.status === 404 || r.status === 400 ? "This request is too old or was answered already. In Claude, press Connect once more." : "The login service did not answer (" + r.status + ").");
+  if (r.d.redirect_uri !== CLAUDE) return stop("Not Claude is asking, but " + r.d.redirect_uri + ".");
+  if (!watch || r.d.client.id !== watch) return stop("A program that calls itself “" + r.d.client.name + "” is asking. It is not the one that belongs to the hourly watch.");      // what is said below is true for that one alone
+  const card = el("div", "", { className: "card" }), can = el("ul", "");
+  can.append(el("li", "say that a look begins"), el("li", "hand in what it saw"), el("li", "read the mail address and dates of your login"));
+  card.append(el("p", "It may:"), can, quiet("It cannot read your people, to-dos or notes, and it cannot send anything."), quiet("Every chat in your Claude can use this, not only the hourly watch. It goes on until you take it back here."));
+  const answer = action => async () => {
+    const a = await login("POST", "oauth/authorizations/" + encodeURIComponent(id) + "/consent", { action });
+    a.ok ? go(a.d.redirect_url) : stop("The login service did not take your answer (" + a.status + "). In Claude, press Connect once more.");
+  };
+  show(el("h1", "Let “" + WATCH + "” save what it sees?"), card, button("Allow", false, answer("approve")), button("No", true, answer("deny")), onlyIf());
+}
+// Allowed before and never taken back: the login service has its answer ready at once. It still goes out on a press only.
+function again(url) {
+  show(el("h1", "Connect again?"), el("p", "You let “" + WATCH + "” in before, and that still stands. Claude asks for one more connection with the same rights."),
+    button("Allow", false, async () => go(url)), button("No", true, async () => stop("Claude got no new connection.")), onlyIf());
+}
+// What is connected, asked anew each time. After "Take it back" this alone says how it ended, not the answer to the press.
+async function list(taken) {
+  const now = await stands(), title = el("h1", "Connected programs"), name = p => p.id === now.watch ? WATCH : (p.name || "A program without a name") + " (not the hourly watch)";
+  const cards = now.programs.map(p => {
+    const card = el("div", "", { className: "card" }), since = "Allowed on " + new Date(p.since).toLocaleString() + ".";
+    card.append(el("p", name(p)), quiet(p.allowed ? since + (p.connections ? "" : " Not connected at the moment.") : p.connections ? "Still connected, although no yes of yours stands." : "About to connect, although no yes of yours stands."),
+      button("Take it back", true, async () => { await stands(p.id).catch(() => 0); await list({ id: p.id, name: name(p) }); }));
+    return card;
+  });
+  show(title, ...(cards.length ? cards : [el("p", "None.")]), el("a", "Back to your app", { href: "./" }));
+  if (taken) note.textContent = now.programs.some(p => p.id === taken.id) ? "That did not work. " + taken.name + " is still connected. Press again." : "Taken back: " + taken.name + ".";
+}
+if (top !== self) stop("Open this page on its own.");      // never inside another page
+else (id ? request() : list()).catch(() => show(el("h1", "No clear answer came"), el("p", id ? "Nothing was allowed." : "I cannot tell what is connected."), quiet("Check your reception and open this page again.")));
+</script>
+</body>
+</html>

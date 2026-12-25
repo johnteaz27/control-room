@@ -3,6 +3,7 @@
 // project's publishable key. It is public by design; the login and the database rules are the lock.
 const SB = { url: "https://htfgjeavxversdbnhykw.supabase.co", key: "sb_publishable_ouPdb_sMYt73x7Dfk2_m7w_azash2hg" };
 const KEY = "control-room-session";
+window.connectPage = "connect.html";      // the page that lets a program in or takes it back. The box "Since you last looked" shows a small link to it
 const sbFetch = (path, body, token) => fetch(SB.url + path, { method: "POST", headers: { "Content-Type": "application/json", apikey: SB.key, Authorization: "Bearer " + (token || SB.key) }, body: JSON.stringify(body || {}) });
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
 const keep = s => localStorage.setItem(KEY, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + (s.expires_in - 60) * 1000 }));
