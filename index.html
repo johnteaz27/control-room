@@ -208,8 +208,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=1cc0ec70e4"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="1cc0ec70e4"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=537192288c"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="537192288c"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -567,6 +567,56 @@ function wStatus() { const a = D.activity || []; if (!a.length) return null;
   const n = v => Object.values(last).filter(x => x === v).length, redo = a.filter(x => x.verdict === "REDO").length, f = (D.flags || []).length;
   return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you, " + f + " warnings. See the team"); }
 
+// ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-25-watch.sql).
+// It is asked for when the box is on the screen, because what it returns counts as shown to him.
+let SINCE = null, sinceAt = 0, sinceAll = false;
+const WHY = { mac_unreachable: "your Mac is closed", browser_busy: "Chrome was in use", signed_out: "signed out, sign in there again", not_linked: "not linked any more, link it again", blind: "the page did not show its list",
+  gap: "not read back far enough", too_many: "too much for one look", lock_open: "the safety lock was open", other: "the look failed" };
+const clock = t => { const d = new Date(t), o = { hour: "2-digit", minute: "2-digit" }; if (d.toDateString() !== new Date().toDateString()) o.weekday = "short"; return d.toLocaleString("en-GB", o); };
+const names = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+async function loadBox() {
+  sinceAt = Date.now();
+  try { SINCE = await window.loadSince(); } catch (e) { SINCE = { ...(SINCE || {}), failed: true }; }
+  const el = $("since"); if (el) el.replaceWith(wSince());
+}
+async function openStep(id) {   // a to-do made after this page was loaded is not in it yet
+  if (!D.steps.some(s => s.id === id) && window.loadCRM) try { take(await window.loadCRM()); } catch (e) {}
+  go("todos", id);
+}
+// Every platform is named: silence would read as "all quiet". What was not seen comes first, a line each.
+function coverage(all) {
+  const bad = [], good = [], at = s => s.read_at ? clock(s.read_at) : "", on = all.filter(s => s.stage === "on" || s.by);
+  const group = (into, list, key, say) => { const g = {}; list.forEach(s => (g[key(s)] = g[key(s)] || []).push(s)); for (const k in g) into.push(say(names(g[k].map(s => s.name)), g[k][0], g[k].length > 1) + "."); };
+  group(bad, on.filter(s => s.late), at, (n, s, many) => n + (many ? " have" : " has") + " not been checked since " + (at(s) || "the start"));
+  group(bad, on.filter(s => !s.late && s.state === "not_seen"), s => s.reason + at(s), (n, s) => n + " not seen" + (at(s) ? " since " + at(s) : " yet") + ": " + (WHY[s.reason] || WHY.other));
+  group(bad, on.filter(s => s.gap), s => clock(s.gap.from) + clock(s.gap.to), (n, s) => n + ": something may be missing between " + clock(s.gap.from) + " and " + clock(s.gap.to));
+  group(bad, on.filter(s => !s.late && !s.gap && s.state === "partly"), at, (n, s) => n + " read only in part at " + at(s));
+  group(good, on.filter(s => !s.late && s.state !== "not_seen" && s.read_at && (s.by || s.gap || s.state === "seen")), at, (n, s) => "Checked at " + at(s) + ": " + n);
+  group(good, on.filter(s => !s.late && !s.state && !s.by), () => 1, n => "First look still to come: " + n);
+  group(good, all.filter(s => s.stage === "trial" && !s.by), () => 1, n => "Test run: " + n);
+  const whole = !bad.length && !good.some(l => !l.startsWith("Checked"));
+  group(good, all.filter(s => s.stage === "off"), () => 1, n => "Not connected yet: " + n);
+  return { whole, lines: [...bad.map(l => h("p", { class: "hint late" }, l)), h("p", { class: "hint" }, good.join(" "))] };
+}
+function wSince() {
+  if (!window.loadSince) return null;
+  if (Date.now() - sinceAt > 6e5) loadBox();
+  const s = SINCE, box = (...kids) => { const c = card("Since you last looked" + (s && s.since ? ", " + clock(s.since) : ""), ...kids); c.id = "since"; return c; };
+  const note = t => h("p", { class: "hint", style: "margin:0" }, t);
+  if (!s) return box(note("Looking…"));
+  if (!s.now) return box(note("This did not load. The rest of the page is not affected."));
+  const still = li => { li.removeAttribute("tabindex"); li.onclick = null; li.style.cursor = "default"; return li; };      // nothing to open behind it
+  const rows = [...s.ready.map(m => (m.step ? li => li : still)(actRow(m.title, m.result, m.urgent ? "by " + clock(m.act_by) : m.needs_you ? "needs you" : "handled", !!m.urgent, () => openStep(m.step)))),
+    ...s.steps.map(n => actRow(cut(n.title, 70), "New to-do from " + cap(nice(n.agent)), n.due ? short(n.due) : "", n.due && n.due < today, () => openStep(n.id)))];
+  const max = 5, hidden = sinceAll ? 0 : Math.max(0, rows.length - max), seen = coverage(s.sources);
+  return box(listOr(hidden ? rows.slice(0, max) : rows, seen.whole ? "Nothing new needs you." : "Nothing new in what was checked."),
+    hidden ? h("button", { class: "more", type: "button", onclick: () => { sinceAll = true; $("since").replaceWith(wSince()); } }, hidden + " more") : null,
+    s.working ? h("p", { class: "hint" }, s.working + (s.working > 1 ? " things are" : " thing is") + " being worked on.") : null, seen.lines,
+    s.failed ? h("p", { class: "hint late" }, "No connection just now. This is from " + clock(s.now) + ".") : null);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("since") && Date.now() - sinceAt > 6e4) loadBox(); });
+
 // ---- ask
 let sampler = null, answerText = "", asking = false;
 function context() {
@@ -616,12 +666,12 @@ function renderDash() {
   const followCard = k => card(TITLES[k], listOr(bucketList(B, k), "Nothing here."));
   const NY = needsYou(), urgent = NY.find(n => n.push), rest = NY.filter(n => n !== urgent), skip = new Set(NY.map(n => n.step.id));
   const ready = NY.find(n => n.message);
-  if (view === "today") el.replaceChildren(h("div", { class: "col" }, wMust(skip), ready ? wUrgent(ready) : null, wDay(), wMomentum(), wDrawer(), wStatus()));
+  if (view === "today") el.replaceChildren(h("div", { class: "col" }, wSince(), wMust(skip), ready ? wUrgent(ready) : null, wDay(), wMomentum(), wDrawer(), wStatus()));
   else if (view === "pipe") el.replaceChildren(h("div", { class: "col" }, wBoard(), wNet(), pickBar && pickBar.startsWith("role:") ? wDrawer() : null));
   else if (view === "askv") el.replaceChildren(h("div", { class: "col" }, wAsk() || card("Ask", h("p", { class: "hint", style: "margin:0" }, "Asking is not available in this view. Ask in the project chat.")), wStatus()));
   else { if (!pickBar && !defaulted) { defaulted = true; const m = momentum(); pickBar = (["me", "drafts", "them", "touch", "thanks"].map(k => m.find(r => r.k === k)).find(r => r && r.items.length) || {}).k || null; }
   el.replaceChildren(h("div", { class: "dash2" },
-    h("div", { class: "col" }, h("div", { class: "two", style: "align-items:start" }, h("div", { class: "col" }, wMust(skip, 5), wMomentum()), h("div", { class: "col" }, wAsk(), ready ? wUrgent(ready) : null, wDay(), wNet())), wBoard()),
+    h("div", { class: "col" }, h("div", { class: "two", style: "align-items:start" }, h("div", { class: "col" }, wSince(), wMust(skip, 5), wMomentum()), h("div", { class: "col" }, wAsk(), ready ? wUrgent(ready) : null, wDay(), wNet())), wBoard()),
     h("div", { class: "col side" }, wDrawer() || card("Details", h("p", { class: "hint", style: "margin:0" }, "Press any bar on the left. The people behind it, or the message to send, open here.")), wStatus()))); }
   grow();
 }
@@ -697,11 +747,13 @@ $("back").onclick = () => { if (PHONE() && prev) go(prev); else document.body.cl
 addEventListener("hashchange", () => { const v = location.hash.slice(1); if ((VIEWS[v] || v === "team" || DASH.includes(v)) && v !== view) go(v); });
 addEventListener("resize", () => { if (D) render(); });
 window.claude?.use("sample").then(fn => { sampler = fn; if (D && DASH.includes(view)) render(); });
-(window.CRM_READY = loadCRM()).then(d => {
+function take(d) {
   D = d; for (const k of ["people", "orgs", "steps", "meetings", "commitments", "links", "pnotes", "activity", "flags"]) D[k] = D[k] || [];
   D.people.forEach(p => P[p.id] = p); D.orgs.forEach(o => O[o.id] = o); D.meetings.forEach(m => M[m.id] = m);
-  const late = D.steps.filter(s => s.due && s.due < today).length;
   $("stamp").textContent = "Updated " + new Date(D.taken_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+(window.CRM_READY = loadCRM()).then(d => {
+  take(d);
   const v = location.hash.slice(1); view = VIEWS[v] || v === "team" || DASH.includes(v) ? v : home(); render();
 }).catch(e => { $("stamp").textContent = (e && e.message) || "The data did not load. Reload the page."; });
 </script>
