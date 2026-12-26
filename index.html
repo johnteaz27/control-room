@@ -32,6 +32,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--display);font-size:
 header{padding:12px 16px 0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
 h1{font-size:19px;font-weight:600;margin:0}
 .stamp{font-family:var(--mono);font-size:12px;color:var(--muted)}
+#newer{font:inherit;font-size:13.5px;text-align:left;margin:10px 16px 0;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-soft);color:var(--ink);cursor:pointer}
 nav{display:flex;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--line);overflow-x:auto}
 nav a{padding:8px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap;font-weight:500}
 nav a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
@@ -102,6 +103,9 @@ ul.act li:first-child{border-top:0;padding-top:0}
 ul.act .t{overflow-wrap:anywhere;font-size:14px} ul.act .s{grid-column:1/-1;color:var(--muted);font-size:12.5px}
 ul.act .r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
 .rank{font-family:var(--mono);color:var(--accent);margin-right:6px}
+ul.act li.wait{cursor:default} ul.act li.wait .r{justify-self:end} ul.act li.wait .s{grid-column:1;overflow-wrap:anywhere} .off .t,.off .r,.off .s{opacity:.4}
+#since .hint{margin:7px 0 0} #since .act + .hint{margin-top:12px} #since .hint + .act{margin-top:12px}
+.more.tick{position:relative;margin:0;padding-left:10px;min-width:72px;text-align:right;justify-self:end;align-self:end;white-space:nowrap} .hint .more.tick{text-align:left;min-width:60px} .more.tick::after{content:"";position:absolute;inset:-13px -12px -13px 0} .hint .more.tick::after{inset:-4px -8px}
 .more{font:inherit;font-size:13px;margin-top:8px;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 .urgent{border-color:var(--bad);border-width:2px}
 .urgent .tag{font-family:var(--mono);font-size:11.5px;color:var(--bad);letter-spacing:.08em;text-transform:uppercase}
@@ -215,8 +219,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=9eb5fdff89"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="9eb5fdff89"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=12bd5e109b"></script>
+<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="12bd5e109b")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -272,7 +276,7 @@ function home() { return PHONE() ? "today" : "dashboard"; }
 
 // ---- widgets
 const actRow = (t, sub, right, late, fn, rank) => h("li", { tabindex: "0", onclick: fn, onkeydown: e => { if (e.key === "Enter") fn(); } }, h("span", { class: "t" }, rank ? h("span", { class: "rank" }, rank) : null, t), h("span", { class: "r" + (late ? " late" : "") }, right || ""), sub ? h("span", { class: "s" }, sub) : null);
-const cut = (t, n = 96) => t.length > n ? t.slice(0, n) + "…" : t;
+const cut = (t, n = 96) => { const c = [...t]; return c.length > n ? c.slice(0, n).join("") + "…" : t; };      // by whole signs, an emoji is two halves
 const stepRow = (n, rank) => actRow(cut(n.title, 64), [P[n.person]?.name, O[n.org]?.name].filter(Boolean).join(" · "), n.due ? short(n.due) : "", n.due && n.due < today, () => go("todos", n.id), rank);
 const card = (title, ...kids) => h("section", { class: "card" }, title ? h("h3", {}, title) : null, ...kids);
 const listOr = (rows, empty) => rows.length ? h("ul", { class: "act" }, rows) : h("p", { class: "hint", style: "margin:0" }, empty);
@@ -628,28 +632,33 @@ function wStatus() { const a = D.activity || []; if (!a.length) return null;
 
 // ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-26-watch-box.sql).
 // It is asked for when the box is on the screen, because what it returns counts as shown to him.
-let SINCE = null, sinceAt = 0, sinceAll = false;
+let SINCE = null, sinceAt = 0, sinceAll = false, loads = 0;
 const WHY = { mac_unreachable: "your Mac is closed", browser_busy: "Chrome was in use", signed_out: "signed out, sign in there again", not_linked: "not linked any more, link it again", blind: "the page did not show its list",
   gap: "not read back far enough", too_many: "too much for one look", lock_open: "the safety lock was open", other: "the look failed" };
-const clock = t => { const d = new Date(t), o = { hour: "2-digit", minute: "2-digit" }; if (d.toDateString() !== new Date().toDateString()) o.weekday = "short"; return d.toLocaleString("en-GB", o); };
+const clock = t => { const d = new Date(t), o = { hour: "2-digit", minute: "2-digit" }; if (d.toDateString() !== new Date().toDateString()) Object.assign(o, Math.abs(d - Date.now()) < 6 * 864e5 ? { weekday: "short" } : { day: "numeric", month: "short" }); return d.toLocaleString("en-GB", o); };
 const names = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 async function loadBox() {
-  const t0 = sinceAt = Date.now();
-  const asked = window.loadQuestions ? window.loadQuestions().then(l => { ASKED = Array.isArray(l) ? l : []; ASKED.forEach(x => { const r = reply[x.matter + x.seal]; if (r && r.saidAt >= t0) x.answered = r.said; }); }, () => {}) : null;      // an answer saved while this was on its way is not in it yet
-  try { SINCE = await window.loadSince(); } catch (e) { SINCE = { ...(SINCE || {}), failed: true }; }
+  const t0 = sinceAt = Date.now(), was = SINCE, mine = ++loads;
+  const asked = window.loadQuestions ? window.loadQuestions().then(l => { if (mine !== loads) return; ASKED = Array.isArray(l) ? l : []; ASKED.forEach(x => { const r = reply[x.matter + x.seal]; if (r && r.saidAt >= t0) x.answered = r.said; }); }, () => {}) : null;      // an answer saved while this was on its way is not in it yet
+  const got = await window.loadSince().catch(() => null); if (mine !== loads) return;      // asked again meanwhile: only the newest answer is shown
+  if (got) { SINCE = got; untick(was, t0); } else SINCE = { ...(SINCE || {}), failed: true };
   await asked; paintBox();
 }
 function paintBox() {
-  const a = $("questions"), b = $("since"); if (b) b.replaceWith(wSince());
+  const a = $("questions");
   if (a && !(a.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA")) a.replaceWith(wQuestions());      // never under his fingers
+  again();
 }
 // ---- what an agent needs his word on, after the gate has let it through (app_questions, app_answer in crm-db/staged/2026-12-26-carry.sql).
 // His answer waits until the agent starts, within the hour. Until then he can change it: the last one counts.
 let ASKED = []; const reply = {};      // by matter: what he is typing, what the app says, whether he is changing his answer
 function wQuestions() {
   const el = h("div", { id: "questions", class: "col" }, ASKED.map(x => {
-    const r = reply[x.matter + x.seal] = reply[x.matter + x.seal] || { text: "" }, options = (x.body && x.options) || [];      // from the database as they were handed in, never read out of the text
+    const r = reply[x.matter + x.seal] = reply[x.matter + x.seal] || { text: "" };
+    for (const k in reply) if (k.startsWith(x.matter) && reply[k] !== r && reply[k].text && !reply[k].busy) {      // the question changed while he typed: his words come along, never sent by themselves
+      if (!r.text) { r.text = reply[k].text; r.note = "The question has changed. Your words are still here, check that they still fit."; } reply[k].text = ""; }
+    const options = (x.body && x.options) || [];      // from the database as they were handed in, never read out of the text
     const say = async words => {
       if (r.busy || !words.trim()) return; r.busy = true; r.note = "Saving\u2026"; redraw();
       try { const got = await window.answerQuestion(x.matter, x.seal, words.trim());
@@ -689,6 +698,59 @@ function coverage(all) {
   group(good, all.filter(s => s.stage === "off"), () => 1, n => "Not connected yet: " + n);
   return { whole, lines: [...bad.map(l => h("p", { class: "hint late" }, l)), h("p", { class: "hint" }, good.join(" "), window.connectPage ? [" ", h("a", { href: window.connectPage, style: "color:var(--accent);white-space:nowrap" }, "What is connected")] : null)] };
 }
+// What the sorter says of what came in ("sorted" in app_since, crm-db/staged/2026-12-26-sorter.sql). Names and first lines as they came, no word of a model.
+// What waits for him stays until he taps "Done", the sorter reads in a later line that it is settled, or an agent has finished it. Without "sorted" the box speaks of "not sorted yet", as before.
+const ASKS = { reply: "answer", invite: "invitation", date: "a date", form: "form", payment: "to pay", booking: "booking", task: "asked of you", alarm: "check it" }, OPEN_IT = "open it";
+const SAID = { nothing: "nothing", known: "on your list", admin: "to do", reply: "answer", people: "news", mba: "news", outreach: "search", transactions: "for sale", odd: "odd", private: "private", settled: "settled" };
+const ticked = {}; let allCame = false, waits = [], closed = {}, stood = new Map();      // what he tapped in this visit, by message; whether the whole list is open; the rows and the private lines as they stood; where each tap stands, and since when
+const tap = id => ticked[id] || {}, off = ids => ids.length > 0 && ids.every(id => tap(id).off), busy = ids => ids.some(id => tap(id).busy), note = ids => ids.map(id => tap(id).note).find(Boolean);
+const again = () => { const e = $("since"); if (e) { e.replaceWith(wSince()); measure(); } }, height = b => b ? b.offsetTop + height(b.offsetParent) : 0, near = (a, b) => Math.abs(a - b) < 4;      // height: on the page, wherever it is scrolled to
+let column = null; const sizes = new ResizeObserver(() => measure());      // a card above the box grows or goes: its rows have moved too
+function measure() { const c = $("since") && $("since").parentElement, was = stood; if (c && c !== column) { sizes.disconnect(); sizes.observe(column = c); sizes.observe($("dash")); }
+  stood = new Map(); document.querySelectorAll("#since .tick[data-ids]").forEach(b => { const w = was.get(b.dataset.ids), at = height(b); stood.set(b.dataset.ids, w && near(w.at, at) ? w : { at, since: Date.now() }); }); }
+addEventListener("resize", measure);
+function tick(ids, word = "Done") {
+  if (!window.sortedSeen || !ids.length) return null;
+  const now = off(ids), wait = busy(ids), say = t => { ids.forEach(id => { ticked[id] = { ...t, at: Date.now() }; }); again(); };
+  const b = h("button", { class: "more tick", type: "button", "data-ids": ids.join(), onclick: async () => {
+    const s = stood.get(b.dataset.ids);
+    if (!s || !near(s.at, height(b)) || Date.now() - s.since < 700) { b.textContent = "Tap again"; return measure(); }      // this one has only just come to stand here: he aimed at another
+    say({ off: !now, busy: true });
+    try { await window.sortedSeen(ids, !now); say({ off: !now }); } catch (e) { say({ off: now, note: "Not saved, try again." }); } } }, wait ? "Saving\u2026" : now ? "Undo" : word);
+  b.disabled = wait; return b;
+}
+// A new visit begins with nothing ticked. And a list that was asked for after a tap had been saved knows better than this page: he may have taken it back elsewhere.
+function untick(was, t0) {
+  const so = SINCE.sorted, there = new Set(so ? [...so.waits, so.private, so.rush].flatMap(w => (w && w.ids) || []) : []), fresh = was && was.since !== SINCE.since;
+  for (const id in ticked) if (!tap(id).busy && tap(id).at < t0 && (fresh || there.has(id))) delete ticked[id];
+  if (fresh) { waits = []; closed = {}; }
+}
+// What he has ticked off stays where it stood for this visit, faded and with "Undo", also when the next list comes without it.
+function withTicked(list) {
+  const all = [...list], there = new Set(list.flatMap(w => w.ids));
+  waits.forEach((w, i) => { if (w.ids.some(id => ticked[id]) && !w.ids.some(id => there.has(id))) all.splice(Math.min(i, all.length), 0, w); });
+  return waits = all;
+}
+const hurries = w => !!w.urgent && new Date(w.by) > Date.now(), missed = w => !!(w.due || w.urgent) && !hurries(w);      // by the clock of this moment, not of the moment it was asked for. missed: it hurried, its time is up, and he has not ticked it off
+function sorted(so) {
+  const line = (late, ...kids) => h("p", { class: "hint" + (late ? " late" : "") }, ...kids), where = on => names(on.map(x => x.name + "\u00a0" + x.n)), his = (t, n) => h("bdi", {}, cut(t, n)), all = () => { allCame = !allCame; again(); };      // bdi: a name in Arabic does not turn the line round
+  const some = (list, n) => list.slice(0, 4).flatMap((x, i) => [i ? "; " : "", his(x.who || x.subject || x.on, 40), ...(x.who && x.subject ? [" (", his(x.subject, 60), ")"] : [])]).concat(n > 4 ? "; and " + (n - 4) + " more." : ".");
+  const row = w => {
+    const say = [[w.on + (w.about ? ", seen " : " ") + clock(w.at)], (w.who && w.subject || w.line) && [his(w.who && w.subject || w.line, 90)], ...(w.also || []).map(t => ["also: ", his(t, 90)]), w.more && ["and " + w.more + " more like it"], w.wrote && ["you wrote there " + clock(w.wrote)], w.later && [w.later + " more since" + (w.last ? ": " : ""), w.last && his(w.last, 60)], w.agent && [w.begun ? cap(nice(w.agent)) + " is on it" : "waiting for " + cap(nice(w.agent))], note(w.ids) && [note(w.ids)]].filter(Boolean);
+    return { keep: hurries(w) || missed(w) || off(w.ids), li: h("li", { class: "wait" + (off(w.ids) ? " off" : "") }, h("span", { class: "t" }, his(w.who || w.subject || w.on, 120)), h("span", { class: "r" + (hurries(w) || missed(w) ? " late" : "") }, w.by ? (hurries(w) ? "by " : "was due ") + clock(w.by) : ASKS[w.what] || OPEN_IT),
+      h("span", { class: "s" }, say.flatMap((x, i) => i ? [" \u00b7 ", ...x] : x)), tick(w.ids)) }; };
+  const kept = (k, p) => p && p.n ? closed[k] = p : closed[k] && closed[k].ids.some(id => ticked[id]) ? closed[k] : null;
+  const secret = (p, words, late) => p ? line(late && !off(p.ids), h("span", { class: off(p.ids) ? "off" : "" }, h("span", { class: "s" }, words + ": " + where(p.on) + ". " + (note(p.ids) || ""))), tick(p.ids, "Seen")) : null;
+  const list = withTicked(so.waits), u = so.unsorted, r = kept("rush", so.rush);
+  return { first: secret(r, "Private, and it cannot wait" + (r && r.by ? " (by " + clock(r.by) + ")" : ""), true), rush: [...list.filter(hurries), ...list.filter(missed)].map(row), rest: list.filter(w => !hurries(w) && !missed(w)).map(row), quiet: !so.private.n && !so.rush && !u.n,
+    came: u.n ? line(Date.now() - new Date(u.since) > 108e5, "Not sorted yet: " + where(u.on) + ", since " + clock(u.since) + ".") : null,
+    lines: [secret(kept("private", so.private), "Private, only for you"),
+      so.waiting > so.waits.length ? line(false, so.waiting - so.waits.length + " more wait than fit here.") : null,
+      so.know_n ? line(false, "Good to know: ", ...some(so.know, so.know_n)) : null, so.odd_n ? line(false, "Looks like a trick, do not answer: ", ...some(so.odd, so.odd_n)) : null,
+      so.rows_n ? line(false, so.nothing ? so.nothing + (so.nothing > 1 ? " others" : " other") + " needed nothing" + (so.nothing_private ? ", " + so.nothing_private + " of them private" : "") + ". " : "", so.settled ? so.settled + " that waited " + (so.settled > 1 ? "are" : "is") + " settled. " : "", h("button", { class: "more tick", type: "button", onclick: all }, allCame ? "Close the list" : "All that came in")) : null,
+      so.rows_n && allCame ? h("ul", { class: "act" }, so.rows.map(x => h("li", { class: "wait" }, h("span", { class: "t" }, his([x.who, x.subject].filter(Boolean).join(": ") || "Private", 80)), h("span", { class: "r" }, SAID[x.label] || OPEN_IT), h("span", { class: "s" }, x.on + (x.about ? ", seen " : " ") + clock(x.at), ...(x.line ? [" \u00b7 ", his(x.line)] : []))))) : null,
+      allCame && so.rows_n > so.rows.length ? line(false, "And " + (so.rows_n - so.rows.length) + " older ones.") : null] };
+}
 function wSince() {
   if (!window.loadSince) return null;
   if (Date.now() - sinceAt > 6e5) loadBox();
@@ -698,19 +760,25 @@ function wSince() {
   if (!s.now) return box(note("This did not load. The rest of the page is not affected."));
   const still = li => { li.removeAttribute("tabindex"); li.onclick = null; li.style.cursor = "default"; return li; };      // nothing to open behind it
   const above = new Set(window.answerQuestion ? ASKED.map(x => x.matter) : []), open = ASKED.some(x => !x.answered);      // a question stands once, in its own card
-  const rows = [...s.ready.filter(m => !above.has(m.id)).map(m => (m.step ? li => li : still)(actRow(m.title, m.result, m.urgent ? "by " + clock(m.act_by) : m.needs_you ? "needs you" : "handled", !!m.urgent, () => openStep(m.step)))),
-    ...s.steps.map(n => actRow(cut(n.title, 70), "New to-do from " + cap(nice(n.agent)), n.due ? short(n.due) : "", n.due && n.due < today, () => openStep(n.id)))];
-  const max = 5, hidden = sinceAll ? 0 : Math.max(0, rows.length - max), seen = coverage(s.sources);
+  const so = s.sorted ? sorted(s.sorted) : null;
+  const rows = [...(so ? so.rush : []), ...s.ready.filter(m => !above.has(m.id)).map(m => ({ keep: !!m.urgent, li: (m.step ? li => li : still)(actRow(m.title, m.result, m.urgent ? "by " + clock(m.act_by) : m.needs_you ? "needs you" : "handled", !!m.urgent, () => openStep(m.step))) })),
+    ...(so ? so.rest : []), ...s.steps.map(n => ({ li: actRow(cut(n.title, 70), "New to-do from " + cap(nice(n.agent)), n.due ? short(n.due) : "", n.due && n.due < today, () => openStep(n.id)) }))];
+  // Five, and besides them everything that hurries and what he has ticked off: neither takes a place.
+  let free = sinceAll ? Infinity : 5; const shown = rows.filter(r => r.keep || free-- > 0), hidden = rows.length - shown.length, fewer = sinceAll && rows.filter(r => !r.keep).length > 5, seen = coverage(s.sources);
   // What the watch saw come in and nobody has sorted yet. "Nothing new needs you" is only said when nothing came in at all, in the whole time since he last looked.
-  const came = s.came && s.came.by.length ? "Came in since " + clock(s.came.from) + ", not sorted yet: " + names(s.came.by.map(x => x.name + "\u00a0" + x.n)) + "." : null;
-  const whole = seen.whole && !(s.came && new Date(s.came.from) > new Date(s.since));
-  return box(listOr(hidden ? rows.slice(0, max) : rows, came || (open ? "Nothing else is new." : whole ? "Nothing new needs you." : "Nothing new in what was checked.")),
-    hidden ? h("button", { class: "more", type: "button", onclick: () => { sinceAll = true; $("since").replaceWith(wSince()); } }, hidden + " more") : null,
-    rows.length && came ? h("p", { class: "hint" }, came) : null,
-    s.working ? h("p", { class: "hint" }, s.working + (s.working > 1 ? " things are" : " thing is") + " being worked on.") : null, seen.lines,
+  const came = !so && s.came && s.came.by.length ? h("p", { class: "hint" }, "Came in since " + clock(s.came.from) + ", not sorted yet: " + names(s.came.by.map(x => x.name + "\u00a0" + x.n)) + ".") : so ? so.came : null;
+  const whole = seen.whole && (!so || so.quiet) && !(s.came && new Date(s.came.from) > new Date(s.since));
+  const c = box(so ? so.first : null, rows.length ? h("ul", { class: "act" }, shown.map(r => r.li)) : came ? null : note(open || so && !so.quiet ? "Nothing else is new." : whole ? "Nothing new needs you, as of " + clock(s.now) + "." : "Nothing new in what was checked."),      // with its time: the page may stand open for hours
+    hidden || fewer ? h("button", { class: "more", type: "button", onclick: () => { sinceAll = !sinceAll; again(); } }, hidden ? hidden + " more" : "Show fewer") : null,
+    came, so ? so.lines : null,
+    s.working ? h("p", { class: "hint" }, s.working + (s.working > 1 ? " things are" : " thing is") + " with your agents.") : null, seen.lines,
     s.failed ? h("p", { class: "hint late" }, "No connection just now. This is from " + clock(s.now) + ".") : null);
+  requestAnimationFrame(measure);
+  return c;
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && $("since") && Date.now() - sinceAt > 6e4) loadBox(); });
+// Asked again when he comes back to the page, also when it stood open all the time. Never by a clock: what is asked for counts as shown to him.
+const comesBack = after => () => { if (!document.hidden && $("since") && Date.now() - sinceAt > after) loadBox(); };
+document.addEventListener("visibilitychange", comesBack(6e4)); for (const e of ["pointermove", "pointerdown", "keydown", "scroll", "focus"]) addEventListener(e, comesBack(6e5), { passive: true });
 
 // ---- ask
 let sampler = null, answerText = "", asking = false;

@@ -7,12 +7,17 @@ window.connectPage = "connect.html";      // the page that lets a program in or 
 const sbFetch = (path, body, token) => fetch(SB.url + path, { method: "POST", headers: { "Content-Type": "application/json", apikey: SB.key, Authorization: "Bearer " + (token || SB.key) }, body: JSON.stringify(body || {}) });
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
 const keep = s => localStorage.setItem(KEY, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + (s.expires_in - 60) * 1000 }));
+let renewing = null;      // one renewal and one sign-in sheet for all who ask at the same time
 async function session() {
-  let s = saved();
+  const s = saved();
   if (s && s.expires_at > Date.now()) return s;
+  return renewing = renewing || renew(s).finally(() => { renewing = null; });
+}
+async function renew(s) {
   if (s && s.refresh_token) {
     const r = await sbFetch("/auth/v1/token?grant_type=refresh_token", { refresh_token: s.refresh_token });
     if (r.ok) { keep(await r.json()); return saved(); }
+    if (r.status >= 500 || r.status === 429) throw new Error("The server did not answer. Try again in a minute.");      // its trouble, not his login: he stays signed in
   }
   localStorage.removeItem(KEY);
   return signIn();
@@ -67,7 +72,11 @@ window.claude = window.claude || { use: async name => name !== "sample" ? null :
 } };
 
 // What is new since his last visit, and what was looked at: one guarded function, owner only (app_since in crm-db/staged/2026-12-26-watch-box.sql).
-window.loadSince = async () => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_since", {}, s.access_token); if (!r.ok) throw new Error("since"); return r.json(); };
+const inTime = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("late")), 15000))]);      // a line that hangs: the page says so
+window.loadSince = async () => { const s = await session(); return inTime((async () => { const r = await sbFetch("/rest/v1/rpc/app_since", {}, s.access_token); if (!r.ok) throw new Error("since"); return r.json(); })()); };
+
+// "Done" on something that waits for him there, or the tap taken back: one guarded function, owner only (app_sorted_seen in crm-db/staged/2026-12-26-sorter.sql).
+window.sortedSeen = (ids, yes) => inTime((async () => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_sorted_seen", { p_items: ids, p_seen: yes }, s.access_token); if (!r.ok) throw new Error("seen"); return r.json(); })());      // a second tap does no harm
 
 // What an agent asks him, and his answer to one exact text: two guarded functions, owner only (crm-db/staged/2026-12-26-carry.sql). Without them in the database the page shows no question.
 window.loadQuestions = async () => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_questions", {}, s.access_token); if (!r.ok) throw new Error("questions"); return r.json(); };
