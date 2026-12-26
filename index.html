@@ -208,8 +208,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=d3d15e582d"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="d3d15e582d"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=4fbb55e6ea"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="4fbb55e6ea"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -429,27 +429,49 @@ function wBoard() {
 function gates() { const st = k => D.orgs.filter(o => k.includes(o.t_stage)).length; return ((D.settings && D.settings.gates) || []).map(g => ({ name: g.name, n: st(g.stages || []), goal: g.goal, by: g.by })); }
 function gateLine() { const g = gates().slice(0, 2); return g.length ? h("p", { class: "hint", style: "margin:10px 0 0" }, g.map(x => x.name + " " + x.n + " of " + x.goal + " by " + short(x.by)).join(". ") + ".") : null; }
 // ---- what the gate passed up to the owner, from the team's real receipts
-function line(step, k) { return ((step.draft || "").match(new RegExp("^" + k + ":\\s*(.+)$", "m")) || [])[1] || ""; }
+function line(step, k) { return (cutDraft(step.draft).head.match(new RegExp("^" + k + ":\\s*(.+)$", "m")) || [])[1] || ""; }
+// The message in a draft. A text whose first line starts with a word of the team's report is a report: the message is what
+// follows its heading "Draft", and without one nothing is offered for sending. "Draft" as the very first line: what follows.
+// Anything else is a message as a whole. The same rule stands in app_set_draft; one list of cases tests both (reply-chain-test.sql).
+const REPORT = /^\s*(?:[#*-]|[^\S\n])*(?:Label|Item|Result|Evidence|Risk|Next|Ask|R[e\u00e9]\u0301?sultat|Libell[e\u00e9]\u0301?|[e\u00e9]\u0301?tiquette|[e\u00e9]\u0301?l[e\u00e9]\u0301?ment|Preuve|Risque|Suite|Demande)(?:\*|[^\S\n])*(?::|\n|$)/i;
+const HEADING = "(?:[#*]|[^\\S\\n])*draft(?:\\*|[^\\S\\n])*(?::(?:\\*+(?=\\s|$))?[^\\S\\n]*|(?=\\n|$))(?:\\s*\\n)?";
+const FIRST = new RegExp("^\\s*" + HEADING, "i"), INSIDE = new RegExp("\\n" + HEADING, "i");
+function cutDraft(draft) {
+  const d = draft || "", report = REPORT.test(d), m = d.match(report ? INSIDE : FIRST), at = m ? m.index + m[0].length : report ? d.length : 0, text = d.slice(at).trim();
+  return text ? { head: d.slice(0, at), text } : { head: d, text: null };
+}
+// Another text in place of the message. One that would itself read as a report gets the heading, so that it stays the message.
+const putText = (draft, text) => (cutDraft(draft).head || (cutDraft(text).head ? "Draft\n" : "")) + text;
 function needsYou() {
   const acts = D.activity || [], seen = new Set(), out = [];
   for (const a of acts.filter(a => a.verdict === "YOU").reverse()) {
     if (seen.has(a.task)) continue; seen.add(a.task);
     const step = D.steps.find(s => s.id === a.record); if (!step) continue;
-    const m = (step.draft || "").split(/\n\s*Draft\s*\n/);
-    out.push({ step, reason: a.reason, push: /\bpush\b/i.test(a.reason || ""), message: m[1] ? m[1].trim() : null, label: line(step, "Label"), result: line(step, "Result"), risk: line(step, "Risk") });
+    out.push({ step, reason: a.reason, push: /\bpush\b/i.test(a.reason || ""), held: acts.some(x => x.task === a.task && x.held), message: cutDraft(step.draft).text, label: line(step, "Label"), result: line(step, "Result"), risk: line(step, "Risk") });
   }
   return out.sort((x, y) => (y.push - x.push) || (x.step.due || "9").localeCompare(y.step.due || "9"));
 }
 // ---- where a drafted message goes out. The app never sends: Send opens the chosen app with the text (and the
 // person, when the CRM has their number or address) already filled in, and the last tap happens there.
 const CH = { whatsapp: "WhatsApp", imessage: "iMessage", gmail: "Gmail", outlook: "Outlook" };
-function sendLink(channel, text, person) {
-  const e = encodeURIComponent, mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+const onPhone = () => /iPhone|iPad|Android/i.test(navigator.userAgent), isMail = c => c === "gmail" || c === "outlook";
+// No link can put a text into an existing chain. So a reply copies the text and opens the chain, and he presses Reply there.
+// The phone apps have no known link to one chain: there the app itself opens, and the line above the button names the mail.
+const inChain = (channel, mail) => !!(mail && mail.thread && mail.app === channel);
+function chainLink(mail) {
+  if (onPhone()) return mail.app === "gmail" ? "googlegmail://" : "ms-outlook://";
+  return mail.app === "gmail" ? "https://mail.google.com/mail/?authuser=" + encodeURIComponent(mail.account) + "#all/" + mail.thread : "https://outlook.cloud.microsoft/mail/id/" + encodeURIComponent(mail.thread);
+}
+// The subject of a new email: as written, or with Re: in front when it leaves a chain that is in the other program.
+const newSubject = mail => !mail || !mail.subject ? "" : mail.thread && !/^\s*(re|r\u00e9)\s*:/i.test(mail.subject) ? "Re: " + mail.subject : mail.subject;
+function sendLink(channel, text, person, mail) {
+  if (inChain(channel, mail)) return chainLink(mail);
+  const e = encodeURIComponent, mobile = onPhone(), subject = newSubject(mail) ? "&subject=" + e(newSubject(mail)) : "";
   const phone = ((person && person.phone) || "").replace(/[^\d+]/g, ""), email = (person && person.email) || "";
   if (channel === "whatsapp") return (mobile ? "whatsapp://send?" : "https://web.whatsapp.com/send?") + (phone ? "phone=" + phone.replace("+", "") + "&" : "") + "text=" + e(text);
   if (channel === "imessage") return "sms:" + phone + "&body=" + e(text);
-  if (channel === "gmail") return mobile ? "googlegmail://co?to=" + e(email) + "&body=" + e(text) : "https://mail.google.com/mail/?view=cm&fs=1&to=" + e(email) + "&body=" + e(text);
-  if (channel === "outlook") return mobile ? "ms-outlook://compose?to=" + e(email) + "&body=" + e(text) : "https://outlook.office.com/mail/deeplink/compose?to=" + e(email) + "&body=" + e(text);
+  if (channel === "gmail") return mobile ? "googlegmail://co?to=" + e(email) + subject + "&body=" + e(text) : "https://mail.google.com/mail/?view=cm&fs=1&to=" + e(email) + subject.replace("subject", "su") + "&body=" + e(text);
+  if (channel === "outlook") return mobile ? "ms-outlook://compose?to=" + e(email) + subject + "&body=" + e(text) : "https://outlook.office.com/mail/deeplink/compose?to=" + e(email) + subject + "&body=" + e(text);
   return null;
 }
 function channelRow(n) {
@@ -457,24 +479,46 @@ function channelRow(n) {
   return h("div", { class: "chan" }, h("span", {}, "Goes through"), h("div", { class: "chips", role: "group", "aria-label": "Where this message goes" }, Object.keys(CH).map(c => h("button", { type: "button", "aria-pressed": String(n.step.channel === c),
     onclick: () => { n.step.channel = n.step.channel === c ? null : c; if (window.setChannel) window.setChannel(n.step.id, n.step.channel || "").catch(() => {}); render(); } }, (n.step.channel === c ? "\u2713 " : "") + CH[c]))));
 }
+// Opened is not sent: what he opened stays on the list, and the page remembers when, also after the phone reloads it.
+// "Opened" is only said of a tab that the browser really gave. Whether an app of the phone opened, a page cannot know: "Passed to".
+const mark = t => { let x = 7; for (const c of t) x = (x * 31 + c.codePointAt(0)) | 0; return x; };
+function opened(step, text, set, tab) {
+  try { if (set) localStorage.setItem("opened-" + step.id, JSON.stringify({ at: Date.now(), of: mark(text), in: set, tab }));
+    const o = JSON.parse(localStorage.getItem("opened-" + step.id)); return o && o.of === mark(text) ? o : null; } catch (e) { return null; }
+}
+function sendLine(n) {
+  if (!n.message) return null;
+  const c = n.step.channel, m = n.step.mail, o = opened(n.step, n.message), name = m && m.subject ? "\u201c" + cut(m.subject, 60) + "\u201d" : "", box = m && m.account ? ", mailbox " + m.account : "", say = [];
+  if (n.held) say.push("Held by a red warning. Read it before you send.");
+  if (inChain(c, m)) say.push("Reply in " + name + box + ". Your press copies the text. " + (onPhone() ? "Open that mail in " + CH[c] + ", press Reply and paste." : "Press Reply there and paste."));
+  else if (m && m.thread && (isMail(c) || !c)) say.push((c ? "Goes as a new email. " : "") + "The chain " + name + " is in " + CH[m.app] + box + "." + (c ? "" : " Pick " + CH[m.app] + " to reply in it."));
+  else if (isMail(c)) say.push((name ? "New email, subject " + name + "." : "New email. No chain or subject is on record, so add a subject.") + (box && (!m.app || m.app === c) ? " Send it from " + m.account + "." : ""));
+  if (o && o.in === CH[c]) say.push((o.tab ? "Opened in " : "Passed to ") + o.in + " at " + clock(o.at) + ". The app cannot see if it " + (o.tab ? "" : "opened or ") + "was sent, so it stays here.");
+  return say.length ? h("p", { class: "hint", style: "margin:0 0 10px;overflow-wrap:anywhere" }, say.join(" ")) : null;
+}
 function sendBtn(text, step) {
   const ch = step && CH[step.channel] ? step.channel : null;
-  const b = h("button", { class: "btn p", type: "button" }, ch ? "Send with " + CH[ch] : "Send");
+  const b = h("button", { class: "btn p", type: "button" }, ch ? (inChain(ch, step.mail) ? "Reply in " : "Send with ") + CH[ch] : "Send");
   // What he does with a draft is part of the record the agents learn from.
   const note = t => { if (step && window.talk) window.talk.event(step.id, t).catch(() => {}); };
   b.onclick = async () => {
-    if (ch) { const url = sendLink(ch, text, P[step.person]); note("He pressed Send with " + CH[ch] + " on this version: accepted.");
-      if (/^https:/.test(url)) window.open(url, "_blank", "noopener"); else location.href = url;
-      b.textContent = "Opened in " + CH[ch] + ". Send it there."; return; }
-    if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Sent from your app"; note("He pressed Send and shared this version from his phone: accepted."); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; note("He pressed Send and copied this version to send it: accepted."); }, () => { b.textContent = "Select the text above to copy"; });
+    if (ch) { const url = sendLink(ch, text, P[step.person], step.mail), reply = inChain(ch, step.mail), tab = /^https:/.test(url);
+      if (reply) try { await navigator.clipboard.writeText(text); } catch (e) { b.textContent = "Not copied. Select the text above, copy it, then reply in " + CH[ch]; return; }
+      if (tab) { const w = window.open("", "_blank");   // empty first: with "noopener" the browser never tells whether a tab opened
+        if (!w || w.closed) { b.textContent = "Not opened: the browser blocked the new tab. " + (reply ? "The text is copied. " : "") + "Allow new tabs for this page, then press again."; return; }
+        w.opener = null; w.location.replace(url); }
+      else location.href = url;
+      note("He pressed Send with " + CH[ch] + " on this version: accepted, and " + (tab ? "opened there. This does not show that it was sent." : "passed to that app. This does not show that it opened or was sent."));
+      opened(step, text, CH[ch], tab); render(); return; }
+    if (navigator.share) { try { await navigator.share({ text }); b.textContent = "Handed over. Send it there."; note("He pressed Send and shared this version from his phone: accepted. This does not show that it was sent."); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied. Paste it in the app and send."; note("He pressed Send and copied this version to send it: accepted. This does not show that it was sent."); }, () => { b.textContent = "Select the text above to copy"; });
   };
   return b;
 }
 function wUrgent(n, plain) {
   return h("section", { class: "card" + (plain ? "" : " urgent") }, plain ? null : h("span", { class: "tag" }, "Ready for your press"), h("h4", { style: plain ? "margin:0 0 8px;font-size:15px" : "" }, n.result ? first(n.result) : cut(n.step.title, 80)),
     n.message ? h("div", { class: "msg" }, n.message) : null,
-    channelRow(n),
+    channelRow(n), sendLine(n),
     h("div", { class: "btns" }, n.message ? sendBtn(n.message, n.step) : null,
       n.message && sampler ? h("button", { class: "btn", type: "button", "aria-expanded": String(amendOpen === n.step.id), onclick: () => { amendOpen = amendOpen === n.step.id ? null : n.step.id; amendNote = ""; render();
         // Show where the conversation with Claude about this draft stands, so a reload loses nothing.
@@ -504,14 +548,14 @@ const talkWait = (secs, working) => (working ? "Claude is working on it" : "Clau
 const talkError = e => e && e.code === "rate_limited" ? "Too many messages this hour. Try again later." : e && e.code === "slow" ? "No answer after 10 minutes. Reload later to see it." : "Claude could not be reached. Try again.";
 // ---- change a drafted message by voice or typing. Nothing is sent here: the rewritten text waits for Send.
 let amendText = "", amendOpen = null, amendBusy = false, amendNote = "", amendPrev = null, amendAsk = null;
-function setDraft(step, text) { const m = (step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) step.draft = m[0] + text; return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
+function setDraft(step, text) { step.draft = putText(step.draft, text); return window.saveDraft ? window.saveDraft(step.id, text) : Promise.resolve(null); }
 async function amend(n, what) {
   if (amendBusy || !sampler || !what.trim()) return; amendBusy = true;
   if (window.talk && !talkOff) {
     amendNote = "Sent to Claude…"; render();
     try {
       const rep = await talkTo(n.step.id, what.trim(), (secs, w) => { const el = document.querySelector(".amend .hint"); if (el) el.textContent = talkWait(secs, w); });
-      if (rep.draft) { amendPrev = { id: n.step.id, text: n.message }; const m = (n.step.draft || "").match(/^[\s\S]*?\n\s*Draft\s*\n/); if (m) n.step.draft = m[0] + rep.draft; }
+      if (rep.draft) { amendPrev = { id: n.step.id, text: n.message }; n.step.draft = putText(n.step.draft, rep.draft); }
       amendNote = "Claude: " + rep.body + (rep.draft ? " Read it, then press Send, or tell me what to change." : "");
       amendBusy = false; render(); return;
     } catch (e) {
@@ -522,7 +566,7 @@ async function amend(n, what) {
   // If the agent asked a question last time, this is the answer: send both, so it has the whole exchange.
   const said = amendAsk && amendAsk.id === n.step.id ? amendAsk.said + "\nThe agent asked: " + amendAsk.question + "\nThe author answered: " + what.trim() : what.trim(); amendNote = "The communications agent is rewriting, then the gate checks it. About half a minute…"; render();
   const who = P[n.step.person], notes = who ? (D.pnotes || []).filter(x => x.person === who.id).slice(0, 8).map(x => x.on + " " + cut(x.body || "", 240)) : [];
-  const about = { task: n.step.title, detail: n.step.detail, due: n.step.due, team_report: (n.step.draft || "").split(/\n\s*Draft\s*\n/)[0], recipient: who ? { name: who.name, org: who.org, title: who.title, role: who.role, language: who.language, city: who.city, fact_card: who.fact_card, why_they_matter: who.why, notes: who.notes, last_email_from_them: who.inb, last_email_from_me: who.outb, recent_notes: notes } : "not linked to a person in the CRM; infer from the message" };
+  const about = { task: n.step.title, detail: n.step.detail, due: n.step.due, team_report: cutDraft(n.step.draft).head, recipient: who ? { name: who.name, org: who.org, title: who.title, role: who.role, language: who.language, city: who.city, fact_card: who.fact_card, why_they_matter: who.why, notes: who.notes, last_email_from_them: who.inb, last_email_from_me: who.outb, recent_notes: notes } : "not linked to a person in the CRM; infer from the message" };
   const prompt = "You are the author's ghostwriter. The author is " + ((D.settings && D.settings.owner_name) || "the owner") + ". Below is a MESSAGE drafted for them to send, the SITUATION behind it, and a CHANGE they just asked for out loud.\n\nCHANGE is an instruction about what they want, not text to paste in. Work out the intent, then write the whole message again the way they would write it themselves to this person: natural, specific, in their voice, in the language of the current message unless they ask to switch. If they dictate content to add, express it in their voice and fit it into the flow. If they ask for a tone or length, apply it to the whole message. CHANGE may contain speech recognition errors; read past them, and use SITUATION to get names and facts right. Keep every fact they did not ask to change and never invent a fact, a date or a promise. Before writing, check that you can do it well. Reply with one line starting with QUESTION: and nothing else, leaving the message untouched, when: CHANGE is too unclear or looks like a broken transcription; or it needs a fact that is not in MESSAGE or DATA (a flight, a time, an address, a number), in which case say exactly which fact is missing and that you can only see the CRM from here, not the mailbox; or following it would turn the message into something that no longer makes sense to send to this recipient. Never fill a gap with a placeholder or an apology.\n\nReply with the message text only, ready to send. No comment, no quotation marks around it, no subject line.\n\nHOW THE AUTHOR WRITES:\n" + ((D.settings && D.settings.voice) || "Short, warm, direct. No em dashes.") + "\n\nCHANGE:\n" + said + "\n\nMESSAGE:\n" + n.message + "\n\nDATA:\n" + JSON.stringify({ today, situation: about });
   try {
     window.askJob = { kind: "change", unit: "communications", step: n.step.id };
@@ -553,7 +597,7 @@ function amendBox(n) {
   const form = h("form", {}, input, go);
   form.onsubmit = e => { e.preventDefault(); const t = input.value; if (!t.trim() || amendBusy) return; amendText = ""; amend(n, t); };
   if (!amendBusy) setTimeout(() => { if (document.body.contains(input)) { input.focus(); input.oninput(); } }, 0);
-  const undo = !amendBusy && amendPrev && amendPrev.id === n.step.id ? h("button", { class: "more", type: "button", onclick: async () => { const t = amendPrev.text; amendPrev = null; amendNote = "Back to the earlier text."; await setDraft(n.step, t).catch(() => {}); if (window.talk) window.talk.event(n.step.id, "He pressed Undo: the last version was refused and the earlier text restored.").catch(() => {}); render(); } }, "Undo") : null;
+  const undo = !amendBusy && amendPrev && amendPrev.id === n.step.id ? h("button", { class: "more", type: "button", onclick: async () => { const t = amendPrev.text; amendPrev = null; const kept = await setDraft(n.step, t).catch(() => false); amendNote = kept === false ? "Back to the earlier text here, but it could not be saved." : "Back to the earlier text."; if (window.talk) window.talk.event(n.step.id, "He pressed Undo: the last version was refused and the earlier text restored.").catch(() => {}); render(); } }, "Undo") : null;
   return h("div", { class: "amend" }, amendNote || undo ? h("p", { class: "hint", "aria-live": "polite" }, amendNote, undo ? " " : null, undo) : null, form);
 }
 function wNeeds(list) { return card("Needs you", listOr(list.slice(0, 3).map(n => actRow(n.result ? first(n.result) : cut(n.step.title, 70), "", n.step.due ? short(n.step.due) : "", n.step.due && n.step.due < today, () => go("todos", n.step.id))), "Nothing is blocked on you.")); }
@@ -565,7 +609,8 @@ function wMust(skip, n = 3) { const rows = top5().filter(x => !skip.has(x.id)).s
 function wStatus() { const a = D.activity || []; if (!a.length) return null;
   const last = {}; a.filter(x => x.verdict).forEach(x => last[x.task] = x.verdict);
   const n = v => Object.values(last).filter(x => x === v).length, redo = a.filter(x => x.verdict === "REDO").length, f = (D.flags || []).length;
-  return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you, " + f + " warnings. See the team"); }
+  const loose = Object.keys(last).filter(t => last[t] === "YOU" && !D.steps.some(s => a.some(x => x.task === t && x.record === s.id))).length;   // no open to-do behind it, so it is on no list here
+  return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you" + (loose ? " (" + loose + " without an open to-do)" : "") + ", " + f + " warnings. See the team"); }
 
 // ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-26-watch-box.sql).
 // It is asked for when the box is on the screen, because what it returns counts as shown to him.
@@ -693,13 +738,14 @@ function render() {
   let last = null; const items = [];
   for (const r of rows) {
     if (r.group && r.group !== last) { items.push(h("li", { class: "group" }, r.group)); last = r.group; }
-    items.push(h("li", { class: r.id === sel ? "sel" : "", tabindex: "0", onclick: () => open(r.id), onkeydown: e => { if (e.key === "Enter") open(r.id); } },
+    items.push(h("li", { class: r.id === sel ? "sel" : "", tabindex: "0", onclick: () => openRow(r.id), onkeydown: e => { if (e.key === "Enter") openRow(r.id); } },
       h("span", { class: "t" }, r.t), h("span", { class: "r" + (r.late ? " late" : "") }, r.r), r.s ? h("span", { class: "s" }, r.s) : null));
   }
   $("list").replaceChildren(...(items.length ? items : [h("li", { class: "group" }, "Nothing matches")]));
   if (!sel && rows.length && !PHONE()) sel = rows[0].id, render(); else detail();
 }
-function open(id) { sel = id; document.body.classList.add("open"); render(); $("detail").scrollTop = 0; }
+function openRow(id) {   // not "open": that name would take the place of the browser's own window.open
+  sel = id; document.body.classList.add("open"); render(); $("detail").scrollTop = 0; }
 const pill = (t, c) => t ? h("span", { class: "pill " + (c || "") }, nice(String(t))) : null;
 const sect = (title, node) => node ? [h("h3", {}, title), node] : [];
 const block = t => t ? h("div", { class: "block" }, t) : null;
@@ -735,7 +781,7 @@ function detail() {
     n = [h("h2", {}, s.title), h("div", { class: "pills" }, s.due ? pill((s.due < today ? "overdue since " : "due ") + fmt(s.due), s.due < today ? "b" : "") : pill("no date"), s.priority ? pill("priority " + s.priority, s.priority === 1 ? "a" : "") : null, pill(s.lane)),
       s.person && P[s.person] ? h("p", {}, "About ", plink(s.person)) : null,
       s.org && O[s.org] ? h("p", {}, "Company: ", h("button", { class: "lk", type: "button", onclick: () => go("companies", s.org) }, O[s.org].name)) : null,
-      ...sect("Details", block(s.detail))];
+      ...sect("Details", block(s.detail)), ...sect("The team's note", s.draft && !cutDraft(s.draft).text ? block(s.draft.trim()) : null)];
   } else { const m = M[sel]; if (!m) return;
     const fu = D.commitments.filter(c => c.meeting === m.id);
     n = [h("h2", {}, m.title || "Meeting"), h("div", { class: "sub" }, [fmt(m.on), m.at, m.place].filter(Boolean).join(" · ")),
