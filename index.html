@@ -208,8 +208,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=b5ff48fd1d"></script>
-<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="b5ff48fd1d"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
+<script src="data.js?v=d3d15e582d"></script>
+<script>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(b&&b!=="d3d15e582d"&&!location.search.includes("b="+b))location.replace(location.pathname+"?b="+b);}).catch(()=>{});</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -567,7 +567,7 @@ function wStatus() { const a = D.activity || []; if (!a.length) return null;
   const n = v => Object.values(last).filter(x => x === v).length, redo = a.filter(x => x.verdict === "REDO").length, f = (D.flags || []).length;
   return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you, " + f + " warnings. See the team"); }
 
-// ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-25-watch.sql).
+// ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-26-watch-box.sql).
 // It is asked for when the box is on the screen, because what it returns counts as shown to him.
 let SINCE = null, sinceAt = 0, sinceAll = false;
 const WHY = { mac_unreachable: "your Mac is closed", browser_busy: "Chrome was in use", signed_out: "signed out, sign in there again", not_linked: "not linked any more, link it again", blind: "the page did not show its list",
@@ -610,8 +610,12 @@ function wSince() {
   const rows = [...s.ready.map(m => (m.step ? li => li : still)(actRow(m.title, m.result, m.urgent ? "by " + clock(m.act_by) : m.needs_you ? "needs you" : "handled", !!m.urgent, () => openStep(m.step)))),
     ...s.steps.map(n => actRow(cut(n.title, 70), "New to-do from " + cap(nice(n.agent)), n.due ? short(n.due) : "", n.due && n.due < today, () => openStep(n.id)))];
   const max = 5, hidden = sinceAll ? 0 : Math.max(0, rows.length - max), seen = coverage(s.sources);
-  return box(listOr(hidden ? rows.slice(0, max) : rows, seen.whole ? "Nothing new needs you." : "Nothing new in what was checked."),
+  // What the watch saw come in and nobody has sorted yet. "Nothing new needs you" is only said when nothing came in at all, in the whole time since he last looked.
+  const came = s.came && s.came.by.length ? "Came in since " + clock(s.came.from) + ", not sorted yet: " + names(s.came.by.map(x => x.name + "\u00a0" + x.n)) + "." : null;
+  const whole = seen.whole && !(s.came && new Date(s.came.from) > new Date(s.since));
+  return box(listOr(hidden ? rows.slice(0, max) : rows, came || (whole ? "Nothing new needs you." : "Nothing new in what was checked.")),
     hidden ? h("button", { class: "more", type: "button", onclick: () => { sinceAll = true; $("since").replaceWith(wSince()); } }, hidden + " more") : null,
+    rows.length && came ? h("p", { class: "hint" }, came) : null,
     s.working ? h("p", { class: "hint" }, s.working + (s.working > 1 ? " things are" : " thing is") + " being worked on.") : null, seen.lines,
     s.failed ? h("p", { class: "hint late" }, "No connection just now. This is from " + clock(s.now) + ".") : null);
 }

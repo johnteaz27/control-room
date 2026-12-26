@@ -66,7 +66,7 @@ window.claude = window.claude || { use: async name => name !== "sample" ? null :
   throw Object.assign(new Error(d.error || "failed"), { code: r.status === 429 ? "rate_limited" : d.error });
 } };
 
-// What is new since his last visit, and what was looked at: one guarded function, owner only (app_since in crm-db/staged/2026-12-25-watch.sql).
+// What is new since his last visit, and what was looked at: one guarded function, owner only (app_since in crm-db/staged/2026-12-26-watch-box.sql).
 window.loadSince = async () => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_since", {}, s.access_token); if (!r.ok) throw new Error("since"); return r.json(); };
 
 // Keep a rewritten draft: one guarded function, owner only (app_set_draft in crm-db/app.sql).
