@@ -219,8 +219,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=12bd5e109b"></script>
-<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="12bd5e109b")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
+<script src="data.js?v=fa367bda4f"></script>
+<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="fa367bda4f")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -632,7 +632,7 @@ function wStatus() { const a = D.activity || []; if (!a.length) return null;
 
 // ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-26-watch-box.sql).
 // It is asked for when the box is on the screen, because what it returns counts as shown to him.
-let SINCE = null, sinceAt = 0, sinceAll = false, loads = 0;
+let SINCE = null, sinceAt = 0, sinceAll = false, loads = 0, rang = false;
 const WHY = { mac_unreachable: "your Mac is closed", browser_busy: "Chrome was in use", signed_out: "signed out, sign in there again", not_linked: "not linked any more, link it again", blind: "the page did not show its list",
   gap: "not read back far enough", too_many: "too much for one look", lock_open: "the safety lock was open", other: "the look failed" };
 const clock = t => { const d = new Date(t), o = { hour: "2-digit", minute: "2-digit" }; if (d.toDateString() !== new Date().toDateString()) Object.assign(o, Math.abs(d - Date.now()) < 6 * 864e5 ? { weekday: "short" } : { day: "numeric", month: "short" }); return d.toLocaleString("en-GB", o); };
@@ -644,6 +644,7 @@ async function loadBox() {
   const got = await window.loadSince().catch(() => null); if (mine !== loads) return;      // asked again meanwhile: only the newest answer is shown
   if (got) { SINCE = got; untick(was, t0); } else SINCE = { ...(SINCE || {}), failed: true };
   await asked; paintBox();
+  if (window.ringBell && !rang) { rang = true; window.ringBell(); }      // work that nobody took: opening the app wakes the team, once
 }
 function paintBox() {
   const a = $("questions");
@@ -651,7 +652,7 @@ function paintBox() {
   again();
 }
 // ---- what an agent needs his word on, after the gate has let it through (app_questions, app_answer in crm-db/staged/2026-12-26-carry.sql).
-// His answer waits until the agent starts, within the hour. Until then he can change it: the last one counts.
+// His answer rings the bell, and the agent starts within a minute or two (design/87). Until then he can change it: the last one counts.
 let ASKED = []; const reply = {};      // by matter: what he is typing, what the app says, whether he is changing his answer
 function wQuestions() {
   const el = h("div", { id: "questions", class: "col" }, ASKED.map(x => {
@@ -672,7 +673,7 @@ function wQuestions() {
     const done = x.answered && !r.open;
     return h("section", { class: "card asked" }, h("span", { class: "tag" }, who + (done ? " has your answer" : " needs your answer")), h("h4", {}, x.title),
       h("div", { class: "msg" }, (options.length ? x.body : x.text).trim()),
-      done ? h("p", { class: "hint" }, "You said: \u201c" + x.answered + "\u201d. " + who + " starts on it within the hour. ", h("button", { class: "more", type: "button", onclick: () => { r.open = true; redraw(); } }, "Change it"))
+      done ? h("p", { class: "hint" }, "You said: \u201c" + x.answered + "\u201d. " + who + " starts on it in a minute or two. ", h("button", { class: "more", type: "button", onclick: () => { r.open = true; redraw(); } }, "Change it"))
            : [h("div", { class: "btns" }, options.length ? options.map(o => press(o)) : press("Done")),
               h("form", { onsubmit: e => { e.preventDefault(); say(box.value); } }, box, h("button", { class: "btn p", type: "submit" }, "Send to " + who))],
       r.note ? h("p", { class: "hint late", "aria-live": "polite" }, r.note) : null);

@@ -80,7 +80,9 @@ window.sortedSeen = (ids, yes) => inTime((async () => { const s = await session(
 
 // What an agent asks him, and his answer to one exact text: two guarded functions, owner only (crm-db/staged/2026-12-26-carry.sql). Without them in the database the page shows no question.
 window.loadQuestions = async () => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_questions", {}, s.access_token); if (!r.ok) throw new Error("questions"); return r.json(); };
-window.answerQuestion = async (matter, seal, words) => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_answer", { p_matter: matter, p_seal: seal, p_words: words }, s.access_token); if (!r.ok) throw new Error("answer"); return r.json(); };
+window.answerQuestion = async (matter, seal, words) => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_answer", { p_matter: matter, p_seal: seal, p_words: words }, s.access_token); if (!r.ok) throw new Error("answer"); const d = await r.json(); if (d.taken) ringBell(); return d; };
+// The bell of the team: when there is work and nobody at it, the database gives a ticket, and the function `wake` starts the run (crm-db/staged/2026-12-27-bell.sql). Asked after his answer and when the page opens. If it fails, the page goes on; the next look rings again.
+window.ringBell = async () => { try { const s = await session(); if (!s) return; const r = await sbFetch("/rest/v1/rpc/app_bell", {}, s.access_token); const ticket = r.ok && await r.json(); if (ticket) await fetch(SB.url + "/functions/v1/wake", { method: "POST", headers: { apikey: SB.key, "Content-Type": "application/json" }, body: JSON.stringify({ ticket }) }); } catch (_) {} };
 
 // Keep a rewritten draft: one guarded function, owner only (app_set_draft in crm-db/app.sql).
 window.saveDraft = async (id, text) => { const s = await session(); const r = await sbFetch("/rest/v1/rpc/app_set_draft", { p_step: id, p_text: text }, s.access_token); if (!r.ok) throw new Error("save"); return r.json(); };
