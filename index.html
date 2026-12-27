@@ -219,8 +219,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=fa367bda4f"></script>
-<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="fa367bda4f")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
+<script src="data.js?v=4f29646fa6"></script>
+<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="4f29646fa6")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -457,10 +457,14 @@ function needsYou() {
   const acts = D.activity || [], seen = new Set(), out = [];
   for (const a of acts.filter(a => a.verdict === "YOU").reverse()) {
     if (seen.has(a.task)) continue; seen.add(a.task);
-    const step = D.steps.find(s => s.id === a.record); if (!step) continue;
-    // work that started from an event asks its question in its own card (wQuestions). Here only its message, and only while the last word on it is "needs John"
-    if (/^matter-/.test(a.task) && (!cutDraft(step.draft).text || acts.filter(x => x.task === a.task && x.verdict).pop() !== a)) continue;
-    out.push({ step, reason: a.reason, push: /\bpush\b/i.test(a.reason || ""), held: acts.some(x => x.task === a.task && x.held), message: cutDraft(step.draft).text, label: line(step, "Label"), result: line(step, "Result"), risk: line(step, "Risk") });
+    // work that started from an event asks its question in its own card (wQuestions). Here only its messages, and only while the last word on it is "needs John":
+    // the ones the agent wrote for it (records), and without one the message of the to-do it came from
+    const matter = /^matter-/.test(a.task), wrote = matter && (a.records || []).length ? a.records : [a.record];
+    if (matter && acts.filter(x => x.task === a.task && x.verdict).pop() !== a) continue;
+    for (const step of D.steps.filter(s => wrote.includes(s.id))) {
+      const message = cutDraft(step.draft).text; if (matter && !message) continue;
+      out.push({ step, reason: a.reason, push: /\bpush\b/i.test(a.reason || ""), held: acts.some(x => x.task === a.task && x.held), message, label: line(step, "Label"), result: line(step, "Result"), risk: line(step, "Risk") });
+    }
   }
   return out.sort((x, y) => (y.push - x.push) || (x.step.due || "9").localeCompare(y.step.due || "9"));
 }
@@ -627,7 +631,7 @@ function wMust(skip, n = 3) { const rows = top5().filter(x => !skip.has(x.id)).s
 function wStatus() { const a = D.activity || []; if (!a.length) return null;
   const last = {}; a.filter(x => x.verdict).forEach(x => last[x.task] = x.verdict);
   const n = v => Object.values(last).filter(x => x === v).length, redo = a.filter(x => x.verdict === "REDO").length, f = (D.flags || []).length;
-  const loose = Object.keys(last).filter(t => last[t] === "YOU" && !D.steps.some(s => a.some(x => x.task === t && x.record === s.id))).length;   // no open to-do behind it, so it is on no list here
+  const loose = Object.keys(last).filter(t => last[t] === "YOU" && !D.steps.some(s => a.some(x => x.task === t && (x.record === s.id || (x.records || []).includes(s.id))))).length;   // no open to-do behind it, so it is on no list here
   return h("button", { class: "statusline", type: "button", onclick: () => go("team") }, "Team, last run ", h("b", {}, new Date(a[a.length - 1].at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), ": " + n("CONTINUE") + " handled without you, " + redo + " sent back for rework, " + n("YOU") + " need you" + (loose ? " (" + loose + " without an open to-do)" : "") + ", " + f + " warnings. See the team"); }
 
 // ---- since you last looked. Only in the app: data.js brings loadSince (app_since in crm-db/staged/2026-12-26-watch-box.sql).
