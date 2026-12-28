@@ -219,8 +219,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=cf2ef0dcdc"></script>
-<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="cf2ef0dcdc")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
+<script src="data.js?v=e1868e17cb"></script>
+<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="e1868e17cb")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -477,7 +477,7 @@ const onPhone = () => /iPhone|iPad|Android/i.test(navigator.userAgent), isMail =
 const inChain = (channel, mail) => !!(mail && mail.thread && mail.app === channel);
 function chainLink(mail) {
   if (onPhone()) return mail.app === "gmail" ? "googlegmail://" : "ms-outlook://";
-  return mail.app === "gmail" ? "https://mail.google.com/mail/?authuser=" + encodeURIComponent(mail.account) + "#all/" + mail.thread : "https://outlook.cloud.microsoft/mail/id/" + encodeURIComponent(mail.thread);
+  return mail.app === "gmail" ? "https://mail.google.com/mail/?authuser=" + encodeURIComponent(mail.account) + "#all/" + mail.thread : "https://outlook.cloud.microsoft/mail/inbox/id/" + encodeURIComponent(mail.thread);
 }
 // The subject of a new email: as written, or with Re: in front when it leaves a chain that is in the other program.
 const newSubject = mail => !mail || !mail.subject ? "" : mail.thread && !/^\s*(re|r\u00e9)\s*:/i.test(mail.subject) ? "Re: " + mail.subject : mail.subject;
