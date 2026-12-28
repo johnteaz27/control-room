@@ -90,7 +90,7 @@ footer{max-width:1080px;margin:14px auto 0;color:var(--muted);font-size:12.5px}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=4f29646fa6"></script>
+<script src="data.js?v=f46450d38f"></script>
 </head>
 <body>
 <header>
@@ -160,8 +160,12 @@ let i = 0, playing = true, timer = null, flagged = {}, clockMin = 7 * 60 + 12;
 const shown = new Set();
 const stamp = () => { clockMin += 3; return String(Math.floor(clockMin / 60) % 24).padStart(2, "0") + ":" + String(clockMin % 60).padStart(2, "0"); };
 
+let LOOSE = [];      // open warnings that belong to no line of the replay: stopped work, a request nobody took, a bell that failed
+const KIND = { work_stopped: "Work has stopped", work_left: "Never taken by an agent", work_waits: "Waiting for a run", wake_failed: "The team could not be woken", late_answer: "An answer came too late" };
 function renderFlags() {
   flagsEl.textContent = "";
+  for (const f of LOOSE) { const li = document.createElement("li"), b = document.createElement("b"), why = document.createElement("span"); if (f.level === "red") li.className = "bad"; b.textContent = KIND[f.kind] || f.kind.replace(/_/g, " "); why.className = "why"; why.textContent = f.detail; li.append(b, why); flagsEl.append(li); }
+  if (!shown.size && LOOSE.length) return;
   if (!shown.size) { const li = document.createElement("li"); li.className = "empty"; li.style.cssText = "border:0;background:none;padding:0"; li.textContent = "Nothing flagged. Every unit stayed inside its job."; flagsEl.append(li); return; }
   for (const s of STEPS) if (s.flag && shown.has(s.flag.id)) {
     const f = s.flag, li = document.createElement("li"); if (f.level === "bad") li.className = "bad";
@@ -193,19 +197,20 @@ function step(animate = true) {
 function loop() { clearInterval(timer); if (playing) timer = setInterval(step, 2400); }
 document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; loop(); };
 // Real receipts replace the example events as soon as the team has run.
-const UNIT = u => u === "gate" ? "gate" : u.replace(/^(agent|monitor)_/, "").replace("chief_of_staff", "gate").replace("record_keeper", "keeper");
+const UNIT = u => u === "gate" ? "gate" : u === "john" || u === "owner" ? "you" : u.replace(/^(agent|monitor)_/, "").replace("chief_of_staff", "gate").replace("record_keeper", "keeper");
 function useReal(d) {
   const acts = (d.activity || []).filter(a => NODES[UNIT(a.unit)]);
   if (!acts.length) return false;
   const flagsBy = {}; (d.flags || []).forEach(f => flagsBy[f.activity] = f);
   const out = [];
   for (const a of acts) {
-    const u = UNIT(a.unit), f = flagsBy[a.id];
+    const u = UNIT(a.unit), f = flagsBy[a.id] && NODES[UNIT(flagsBy[a.id].unit)] ? flagsBy[a.id] : null, from = a.from ? UNIT(a.from) : null;
     const parts = [a.reads != null && a.unit !== "gate" ? "read " + a.reads : null, a.writes ? "wrote " + a.writes : null, a.secs != null && a.secs < 3600 ? a.secs + " s" : null, a.model, a.tokens ? a.tokens.toLocaleString("en-GB") + " tokens" : null].filter(Boolean);
-    out.push({ u, from: a.from ? UNIT(a.from) : null, t: a.verdict ? a.reason : a.summary, v: a.verdict, m: parts.join(" · "), time: new Date(a.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+    out.push({ u, from: NODES[from] ? from : null, t: a.verdict ? a.reason : a.summary, v: a.verdict, m: parts.join(" · "), time: new Date(a.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
       flag: f ? { id: "r" + f.id, unit: UNIT(f.unit), level: f.level === "red" ? "bad" : "warn", title: f.kind.replace(/_/g, " "), why: f.detail } : null });
     if (a.verdict === "YOU") out.push({ u: "you", from: "gate", t: "Waiting for you: " + a.summary + " (" + a.task + ")", m: "your decision", time: "" });
   }
+  const told = new Set(out.filter(s => s.flag).map(s => s.flag.id)); LOOSE = (d.flags || []).filter(f => !told.has("r" + f.id));
   STEPS = out;
   document.querySelector(".badge").textContent = "Real run of " + new Date(acts[0].at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", replayed";
   document.querySelector("footer").textContent = "This replays the receipts of the team's real run from your CRM. Each line is what a unit actually read and wrote. Open warnings: " + (d.flags || []).length + ".";

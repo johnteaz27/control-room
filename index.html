@@ -219,8 +219,8 @@ body.team main{display:none} body.team #team{display:block}
 #signin #si-new{background:none;color:var(--accent,#0b6e63);font-weight:500;font-size:14px}
 @supports (padding:env(safe-area-inset-bottom)){#tabbar{padding-bottom:env(safe-area-inset-bottom)} header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
-<script src="data.js?v=4f29646fa6"></script>
-<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="4f29646fa6")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
+<script src="data.js?v=f46450d38f"></script>
+<script>{let touched=false;for(const e of["pointerdown","keydown","input"])addEventListener(e,()=>{touched=true;},{once:true,capture:true});const look=first=>fetch("build.txt",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(b=>{b=b.trim();if(!b||b==="f46450d38f")return;const go=()=>location.replace(location.pathname+"?b="+b+"&t="+Date.now());if(first&&!touched&&!location.search.includes("b="+b))return go();if(!document.getElementById("newer")){const e=document.createElement("button");e.id="newer";e.type="button";e.textContent="A newer version of this app is ready. Tap to load it.";e.onclick=go;document.querySelector("header").after(e);}}).catch(()=>{});look(true);document.addEventListener("visibilitychange",()=>document.hidden||look());}</script>
 </head>
 <body>
 <header><h1>Control room</h1><span class="stamp" id="stamp">Loading your data…</span></header>
@@ -484,10 +484,11 @@ const newSubject = mail => !mail || !mail.subject ? "" : mail.thread && !/^\s*(r
 // LinkedIn takes no text from a link either: the text is copied, and the person's profile opens, or his messages when no profile is on record.
 const liProfile = person => { const m = /^\s*(?:https?:\/\/)?(?:[a-z]+\.)?linkedin\.com\/in\/([^\/?#\s]+)/i.exec((person && person.linkedin) || ""); return m && "https://www.linkedin.com/in/" + m[1] + "/"; };
 const pasted = (channel, mail) => channel === "linkedin" || inChain(channel, mail);
+const mailTo = (person, mail) => (mail && mail.to) || (person && person.email) || "";      // the address on the draft itself goes before the one on record
 function sendLink(channel, text, person, mail) {
   if (inChain(channel, mail)) return chainLink(mail);
   const e = encodeURIComponent, mobile = onPhone(), subject = newSubject(mail) ? "&subject=" + e(newSubject(mail)) : "";
-  const phone = ((person && person.phone) || "").replace(/[^\d+]/g, ""), email = (person && person.email) || "";
+  const phone = ((person && person.phone) || "").replace(/[^\d+]/g, ""), email = mailTo(person, mail);
   if (channel === "linkedin") return liProfile(person) || "https://www.linkedin.com/messaging/";
   if (channel === "whatsapp") return (mobile ? "whatsapp://send?" : "https://web.whatsapp.com/send?") + (phone ? "phone=" + phone.replace("+", "") + "&" : "") + "text=" + e(text);
   if (channel === "imessage") return "sms:" + phone + "&body=" + e(text);
@@ -514,6 +515,7 @@ function sendLine(n) {
   if (inChain(c, m)) say.push("Reply in " + name + box + ". Your press copies the text. " + (onPhone() ? "Open that mail in " + CH[c] + ", press Reply and paste." : "Press Reply there and paste."));
   else if (m && m.thread && (isMail(c) || !c)) say.push((c ? "Goes as a new email. " : "") + "The chain " + name + " is in " + CH[m.app] + box + "." + (c ? "" : " Pick " + CH[m.app] + " to reply in it."));
   else if (isMail(c)) say.push((name ? "New email, subject " + name + "." : "New email. No chain or subject is on record, so add a subject.") + (box && (!m.app || m.app === c) ? " Send it from " + m.account + "." : ""));
+  if (isMail(c) && !inChain(c, m)) { const to = mailTo(P[n.step.person], m), who = P[n.step.person]; say.push(to ? "To " + (who && !(m && m.to && m.to !== who.email) ? who.name + ", " : "") + to + "." : "No address is on record" + (who ? " for " + who.name : "") + ": type it there."); }
   if (c === "linkedin") say.push("Your press copies the text. " + (liProfile(P[n.step.person]) ? "The profile of " + P[n.step.person].name + " opens: press Message there and paste." : "No LinkedIn profile is on record, so your LinkedIn messages open: find the person there and paste."));
   if (o && o.in === CH[c]) say.push((o.tab ? "Opened in " : "Passed to ") + o.in + " at " + clock(o.at) + ". The app cannot see if it " + (o.tab ? "" : "opened or ") + "was sent, so it stays here.");
   return say.length ? h("p", { class: "hint", style: "margin:0 0 10px;overflow-wrap:anywhere" }, say.join(" ")) : null;
@@ -645,9 +647,10 @@ const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 async function loadBox() {
   const t0 = sinceAt = Date.now(), was = SINCE, mine = ++loads;
   const asked = window.loadQuestions ? window.loadQuestions().then(l => { if (mine !== loads) return; ASKED = Array.isArray(l) ? l : []; ASKED.forEach(x => { const r = reply[x.matter + x.seal]; if (r && r.saidAt >= t0) x.answered = r.said; }); }, () => {}) : null;      // an answer saved while this was on its way is not in it yet
+  const held = window.loadStopped ? window.loadStopped().then(l => { if (mine === loads) { STOPPED = (Array.isArray(l) ? l : []).filter(x => !(gone[x.id + x.flag] >= t0)); STOPPED.forEach(x => { const r = reply[x.id + x.flag]; if (r) r.done = null; }); } }, () => {}) : null;
   const got = await window.loadSince().catch(() => null); if (mine !== loads) return;      // asked again meanwhile: only the newest answer is shown
   if (got) { SINCE = got; untick(was, t0); } else SINCE = { ...(SINCE || {}), failed: true };
-  await asked; paintBox();
+  await Promise.all([asked, held]); paintBox();
   if (window.ringBell && !rang) { rang = true; window.ringBell(); }      // work that nobody took: opening the app wakes the team, once
 }
 function paintBox() {
@@ -657,6 +660,8 @@ function paintBox() {
 }
 // ---- what an agent needs his word on, after the gate has let it through (app_questions, app_answer in crm-db/staged/2026-12-26-carry.sql).
 // His answer rings the bell, and the agent starts within a minute or two (design/87). Until then he can change it: the last one counts.
+// Work that has stopped, and a request of his that nobody took, stand below the questions until he says what to do with them (app_stopped, app_restart in crm-db/staged/2026-12-27-stopped.sql).
+let STOPPED = []; const gone = {};      // what he pressed away, and when: an older list does not bring it back
 let ASKED = []; const reply = {};      // by matter: what he is typing, what the app says, whether he is changing his answer
 function wQuestions() {
   const el = h("div", { id: "questions", class: "col" }, ASKED.map(x => {
@@ -682,7 +687,30 @@ function wQuestions() {
               h("form", { onsubmit: e => { e.preventDefault(); say(box.value); } }, box, h("button", { class: "btn p", type: "submit" }, "Send to " + who))],
       r.note ? h("p", { class: "hint late", "aria-live": "polite" }, r.note) : null);
   }));
-  el.hidden = !ASKED.length || !window.answerQuestion; return el;
+  if (window.restartWork) el.append(...STOPPED.map(stoppedCard));
+  el.hidden = !(ASKED.length && window.answerQuestion) && !(STOPPED.length && window.restartWork); return el;
+}
+function stoppedCard(x) {
+  const key = x.id + x.flag, r = reply[key] = reply[key] || { text: "" }, who = cap(nice(x.agent)), may = w => x.can.includes(w) && !x.busy;
+  const redraw = () => { const e = $("questions"); if (e) e.replaceWith(wQuestions()); };
+  const press = async (what, words) => {
+    if (r.busy || what === "words" && !words.trim()) return;
+    if (what === "drop" && !r.sure) { r.sure = true; return redraw(); }
+    r.busy = true; r.note = "Saving\u2026"; redraw();
+    try { const got = await window.restartWork(x.id, x.flag || null, what, what === "words" ? words.trim() : null);
+      if (got.taken) { r.done = what === "drop" ? "Dropped. Nobody works on it any more." : who + (what === "again" ? " tries it again" : " has your words") + ". It starts in a minute or two."; r.text = ""; r.note = ""; gone[key] = Date.now(); } else r.note = "Not taken: " + got.why + "."; }
+    catch (e) { r.note = "Not saved. Try again."; }
+    r.busy = r.sure = false; redraw();
+  };
+  const btn = (t, what, main) => { const b = h("button", { class: "btn" + (main ? " p" : ""), type: "button", onclick: () => press(what) }, t); b.disabled = !!r.busy; return b; };
+  const box = h("textarea", { rows: "2", placeholder: "Or say what to do differently", "aria-label": "What to do about " + x.title }); box.value = r.text; box.disabled = !!r.busy; box.oninput = () => { r.text = box.value; };
+  return h("section", { class: "card asked stopped" }, h("span", { class: "tag" }, r.done ? who : x.flag ? who + " stopped on this" : "Not started"), h("h4", {}, x.title),
+    r.done ? h("p", { class: "hint", "aria-live": "polite" }, r.done) : [h("div", { class: "msg" }, x.why + (x.said ? "\nYou said: \u201c" + x.said + "\u201d" : "")),
+      x.hidden ? h("p", { class: "hint" }, x.hidden + (x.hidden > 1 ? " to-dos" : " to-do") + " made for it " + (x.hidden > 1 ? "are" : "is") + " not on your list" + (x.nearest ? (x.hidden > 1 ? ", the nearest for " : ", for ") + short(x.nearest) : "") + ".") : null,
+      x.busy ? h("p", { class: "hint" }, who + " is still finishing the earlier part. In a few minutes you can choose here.") : null,
+      h("div", { class: "btns" }, may("again") ? btn("Try again", "again", true) : null, may("answer") ? btn("Use my last answer", "answer", true) : null, may("drop") ? btn(r.sure ? "Really drop it?" : "Drop it", "drop") : null),
+      may("words") ? h("form", { onsubmit: e => { e.preventDefault(); press("words", box.value); } }, box, h("button", { class: "btn p", type: "submit" }, "Send to " + who)) : null],
+    r.note ? h("p", { class: "hint late", "aria-live": "polite" }, r.note) : null);
 }
 async function openStep(id) {   // a to-do made after this page was loaded is not in it yet
   if (!D.steps.some(s => s.id === id) && window.loadCRM) try { take(await window.loadCRM()); } catch (e) {}
@@ -746,7 +774,8 @@ function sorted(so) {
       h("span", { class: "s" }, say.flatMap((x, i) => i ? [" \u00b7 ", ...x] : x)), tick(w.ids)) }; };
   const kept = (k, p) => p && p.n ? closed[k] = p : closed[k] && closed[k].ids.some(id => ticked[id]) ? closed[k] : null;
   const secret = (p, words, late) => p ? line(late && !off(p.ids), h("span", { class: off(p.ids) ? "off" : "" }, h("span", { class: "s" }, words + ": " + where(p.on) + ". " + (note(p.ids) || ""))), tick(p.ids, "Seen")) : null;
-  const list = withTicked(so.waits), u = so.unsorted, r = kept("rush", so.rush);
+  const above = new Set(window.restartWork ? STOPPED.flatMap(x => x.items || []) : []);      // it stands in a card of its own; what hurries stays here as well
+  const list = withTicked(so.waits).filter(w => hurries(w) || missed(w) || off(w.ids) || !w.ids.every(id => above.has(id))), u = so.unsorted, r = kept("rush", so.rush);
   return { first: secret(r, "Private, and it cannot wait" + (r && r.by ? " (by " + clock(r.by) + ")" : ""), true), rush: [...list.filter(hurries), ...list.filter(missed)].map(row), rest: list.filter(w => !hurries(w) && !missed(w)).map(row), quiet: !so.private.n && !so.rush && !u.n,
     came: u.n ? line(Date.now() - new Date(u.since) > 108e5, "Not sorted yet: " + where(u.on) + ", since " + clock(u.since) + ".") : null,
     lines: [secret(kept("private", so.private), "Private, only for you"),
